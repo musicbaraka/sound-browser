@@ -1254,12 +1254,14 @@ const ed = { buf: null, selA: 0, selB: 0, speed: 1, semis: 0, tape: false, gain:
   orig: null, specOps: [], specUndo: [], specSel: [], specVer: 0, tool: '', brushPx: 14, specAct: 'heal', specDb: 12, previewAt: -1,
   out: null, outBuf: null, outPeak: 0, path: null, name: '', rendering: false };
 const zoom = { t0: 0, t1: 0 };
-const hasSel = () => !videoDoc && ed.selB - ed.selA > 0.001;   // a video keeps its full length, so its sound stays in sync
+const hasSel = () => ed.selB - ed.selA > 0.001;
+// a selection cuts the sound to that part; on a video it means "fix only this part" instead, so the video keeps its length and stays in sync
+const cutSel = () => !videoDoc && hasSel();
 const eqActive = () => ed.eqOn && (ed.eqMode === 'param' ? peqActive(ed.peq) : ed.eq.some(g => g));
 const eqSetting = () => ed.eqMode === 'param' ? ed.peq : ed.eq;
 const curCoefs = sr => ed.eqMode === 'param' ? peqCoefs(ed.peq, sr) : eqCoefs(ed.eq, sr);
 const paramsChanged = () => ed.specOps.length > 0 || eqActive() || !!ed.place || ed.maxDb > 0 || !!ed.clean || ed.speed !== 1 || ed.semis !== 0 || ed.gain !== 0 || ed.fadeIn > 0 || ed.fadeOut > 0 || ed.reverse || ed.normalize;
-const isEdited = () => !!ed.buf && (hasSel() || paramsChanged());
+const isEdited = () => !!ed.buf && (cutSel() || paramsChanged());
 const srcDur = () => ed.buf ? ed.buf.duration : (player.duration || 0);
 
 function select(i, play) {
@@ -1319,7 +1321,7 @@ async function load(r, play) {
     if (isEdited()) changed(false); else updateAvg();
   } catch (e) { /* not decodable here; playback may still work */ }
 }
-player.onerror = () => { if (current && player.src) setStatus('This file format cannot be played (' + current.ext.toUpperCase() + ').'); };
+player.onerror = () => { if (videoEarly) return; if (current && player.src) setStatus('This file format cannot be played (' + current.ext.toUpperCase() + ').'); };
 player.onplay = () => { ac().resume(); peakHold = null; updatePlayBtn(); tick(); };
 player.onpause = player.onended = () => { updatePlayBtn(); drawWave(); };
 player.onloadedmetadata = () => {
@@ -1344,9 +1346,18 @@ function closeVideo() {
   const v = $('#vprev'); if (v && v.src) { v.pause(); v.removeAttribute('src'); v.load(); }
   $('#saveEdit').textContent = 'Save next to original';
 }
+let videoEarly = false;   // the video is playing straight from the file while its sound is read for editing
 async function loadVideo(r, play, t) {
+  // play the video at once, straight from the file; the sound is read for the wave and for fixing in the background
+  videoEarly = true;
+  if (blobUrl) { URL.revokeObjectURL(blobUrl); blobUrl = null; }
+  player.src = sb.fileUrl(r.path); player.loop = $('#loop').checked;
+  document.body.classList.add('videomode');
+  { const v = $('#vprev'); v.src = sb.fileUrl(r.path); v.muted = true; v.currentTime = 0; }
+  if (play) { ac().resume(); player.play().catch(() => {}); }
   const M = await mb();
-  setStatus('Reading the sound from the video…', true);
+  if (t !== loadToken) return;
+  setStatus('Playing. Reading the sound from the video for editing…', true);
   let input = null, ab, info;
   try {
     input = new M.Input({ source: rangeSource(M, r), formats: M.ALL_FORMATS });
@@ -1364,7 +1375,7 @@ async function loadVideo(r, play, t) {
       const at0 = Math.round((timestamp - t0) * sr);
       for (let c = 0; c < nc; c++) { const src = buffer.getChannelData(Math.min(c, buffer.numberOfChannels - 1)); const n = Math.min(src.length, len - at0); if (n > 0 && at0 >= 0) chans[c].set(n < src.length ? src.subarray(0, n) : src, at0); }
       const pct = Math.floor((timestamp - t0) / (end - t0) * 100);
-      if (pct >= lastPct + 10) { lastPct = pct; setStatus(`Reading the sound from the video… ${pct}%`, true); }
+      if (pct >= lastPct + 5) { lastPct = pct; setStatus(`Playing. Reading the sound from the video for editing… ${pct}%`, true); }
     }
     ab = new AudioBuffer({ numberOfChannels: nc, length: len, sampleRate: sr });
     chans.forEach((c, i) => ab.copyToChannel(c, i));
@@ -1376,11 +1387,9 @@ async function loadVideo(r, play, t) {
     try { const at = input && (await input.getAudioTracks())[0]; codec = at ? (at.codec || '') : ''; } catch (_) {}
     const names = { ac3: 'Dolby Digital (AC-3)', eac3: 'Dolby Digital Plus (E-AC-3)', alac: 'Apple Lossless (ALAC)', dts: 'DTS' };
     const what = codec ? names[codec] || codec.toUpperCase() : '';
-    player.src = sb.fileUrl(r.path); player.loop = $('#loop').checked;
-    document.body.classList.add('videomode');
-    const v = $('#vprev'); v.src = sb.fileUrl(r.path); v.muted = true;
+    videoEarly = false;
     setStatus(`This video plays, but its sound${what ? ' is in ' + what + ', which' : ''} cannot be opened for fixing here yet${what ? '' : ' (' + (e.message || e) + ')'}.`);
-    if (play) { ac().resume(); player.play().catch(() => setStatus('This video cannot be played here' + (what ? ': its sound is ' + what : '') + '.')); }
+    if (play && player.paused) { ac().resume(); player.play().catch(() => setStatus('This video cannot be played here' + (what ? ': its sound is ' + what : '') + '.')); }
     return;
   }
   if (t !== loadToken) return;
@@ -1394,12 +1403,14 @@ async function loadVideo(r, play, t) {
   const chs = []; for (let c = 0; c < ab.numberOfChannels; c++) chs.push(ab.getChannelData(c));
   if (blobUrl) URL.revokeObjectURL(blobUrl);
   blobUrl = URL.createObjectURL(new Blob([encodeWav(chs, ab.sampleRate, ab.numberOfChannels)], { type: 'audio/wav' }));
+  const pos = player.currentTime || 0, wasPlaying = !player.paused || (play && player.error);
+  videoEarly = false;
   player.src = blobUrl; player.loop = $('#loop').checked;
-  if (info.hasVideo) { const v = $('#vprev'); v.src = sb.fileUrl(r.path); v.muted = true; v.currentTime = 0; }
+  player.currentTime = Math.min(pos, Math.max(0, ab.duration - 0.05));
+  if (wasPlaying) player.play().catch(() => {});
   $('#saveEdit').textContent = 'Save fixed video';
   drawWave(); updateAvg();
   setStatus(`Video${info.w ? ` ${info.w}×${info.h}` : ''} · sound ${info.sr / 1000} kHz ${info.nc === 1 ? "mono" : "stereo"}${info.tracks > 1 ? ` · ${info.tracks} audio tracks, the first one is shown` : ''}. Fix the sound, then Save fixed video: the picture is copied as it is.`, true);
-  if (play) { ac().resume(); player.play().catch(() => {}); }
 }
 /* the video preview: docked over the spectrum (three sizes), undocked anywhere in the window, or popped out */
 const vbox = $('#vbox'), DOCK_SIZES = [220, 320, 460];
@@ -1446,7 +1457,7 @@ addEventListener('resize', () => { if (vstate.float) applyVbox(); });
 applyVbox();
 // the preview follows playback (original or edit: same timeline, since a video keeps its length)
 function syncVideoPreview() {
-  if (!videoDoc || !videoDoc.hasVideo) return;
+  if (videoDoc ? !videoDoc.hasVideo : !videoEarly) return;
   const v = $('#vprev'); if (!v.src) return;
   const playing = !player.paused || !!eSrc;
   const t = eSrc ? editPos() * ed.speed : player.currentTime;
@@ -2050,19 +2061,19 @@ function updatePlayBtn() { $('#play').textContent = isPlaying() ? '■' : '▶';
 // a time in the source to the same moment in the edit (-1 if it is not in the edit)
 function srcToOut(t) {
   if (ed.reverse) return -1;
-  const a = hasSel() ? ed.selA : 0, b = hasSel() ? ed.selB : srcDur();
+  const a = cutSel() ? ed.selA : 0, b = cutSel() ? ed.selB : srcDur();
   if (t < a || t > b) return -1;
   return (t - a) / ed.speed;
 }
 function playFrom(t) {
-  if (ed.specOps.length && ed.outBuf && !hasSel()) { const o = srcToOut(t || 0); if (o >= 0 && o < ed.outBuf.duration) { playEdit(Math.max(o, 0.0001)); return; } }
+  if (ed.specOps.length && ed.outBuf && !cutSel()) { const o = srcToOut(t || 0); if (o >= 0 && o < ed.outBuf.duration) { playEdit(Math.max(o, 0.0001)); return; } }
   stopAll(); ac().resume();
   player.currentTime = Math.max(0, t || 0);
   player.play().catch(() => {});
 }
 // the same moment of the edit back in the source
 function outToSrc(o) {
-  const a = hasSel() ? ed.selA : 0, b = hasSel() ? ed.selB : srcDur();
+  const a = cutSel() ? ed.selA : 0, b = cutSel() ? ed.selB : srcDur();
   return ed.reverse ? Math.max(a, b - o * ed.speed) : Math.min(b, a + o * ed.speed);
 }
 // play continues from where you stopped (or clicked); at the very end it starts over
@@ -2092,7 +2103,7 @@ function updateTime() {
   updateWaveHint();
   $('#learnNoise').disabled = !hasSel() || !ed.buf;
   let s = fmtClock(player.currentTime) + ' / ' + fmtClock(srcDur());
-  if (hasSel()) s += ` · <b>Selection ${ed.selA.toFixed(3)}s to ${ed.selB.toFixed(3)}s (${(ed.selB - ed.selA).toFixed(3)}s)</b>`;
+  if (hasSel()) s += ` · <b>Selection ${ed.selA.toFixed(3)}s to ${ed.selB.toFixed(3)}s (${(ed.selB - ed.selA).toFixed(3)}s)</b>` + (videoDoc ? ' · fixes apply only here, the video keeps its length' : '');
   $('#np-time').innerHTML = s;
 }
 // the name a person reads for a file type: MIDI, not MID
@@ -2591,7 +2602,7 @@ async function autoFix() {
     syncControls(); drawWave(); drawSpectrum();
     // 5. level, measured on the fixed sound
     setStatus('Setting the level…');
-    if (paramsChanged() || hasSel()) await renderEdit(false); else { ed.out = null; }
+    if (paramsChanged() || cutSel()) await renderEdit(false); else { ed.out = null; }
     if (t !== loadToken) return;
     const out = ed.out || chans;
     let peak = 0; for (const ch of out) for (let i = 0; i < ch.length; i++) { const v = Math.abs(ch[i]); if (v > peak) peak = v; }
@@ -2618,7 +2629,7 @@ async function autoFix() {
     }
     ed.gain = gain; ed.maxDb = maxDb;
     syncControls();
-    if (!paramsChanged() && !hasSel()) {
+    if (!paramsChanged() && !cutSel()) {
       ed.af = false; await renderEdit(false);
       setStatus('This sound already sounds clean. Nothing to fix' + (plan.skipped.length ? ` (left ${plan.skipped.join(' and ')} as is).` : '.'), true);
       return;
@@ -2644,7 +2655,7 @@ async function autoFix() {
 // Compare: the original and the edit, from the same moment
 function abToggle() {
   if (!ed.buf || !ed.outBuf) { setStatus('Nothing to compare yet. Try Auto Fix or change a setting first.'); return; }
-  const a = hasSel() ? ed.selA : 0;
+  const a = cutSel() ? ed.selA : 0;
   if (eSrc) {
     const pos = editPos(), t0 = ed.reverse ? a : a + pos * ed.speed;
     stopAll(); ac().resume(); player.currentTime = Math.max(0, t0); player.play().catch(() => {});
@@ -2695,7 +2706,7 @@ async function renderEdit(autoPlay, live) {
   const sigOf = () => preSigOf() + JSON.stringify([ed.gain, ed.fadeIn, ed.fadeOut, ed.normalize, ed.maxDb, ed.ceiling, eqActive() ? [ed.eqMode, eqSetting()] : 0]);
   const preSig = preSigOf();
   // where playback is now, so a live EQ change can carry on from the same spot
-  const swapPos = !live ? -1 : eSrc ? editPos() : (!player.paused && !hasSel() && ed.speed === 1 && !ed.reverse ? player.currentTime : -1);
+  const swapPos = !live ? -1 : eSrc ? editPos() : (!player.paused && !cutSel() && ed.speed === 1 && !ed.reverse ? player.currentTime : -1);
   let out;
   if (ed.stage && ed.stage.sig === preSig) out = ed.stage.out.map(c => c.slice()); // only the EQ or the level changed: skip the slow part
   else {
@@ -2725,16 +2736,27 @@ async function renderEdit(autoPlay, live) {
   // maximizer: louder, with a look-ahead limiter holding every peak under the ceiling
   ed.limitDb = 0;
   if (ed.maxDb > 0) { const m = maximize(out, sr, ed.maxDb, ed.ceiling); ed.limitDb = m.reductionDb; }
-  const minFade = hasSel() ? Math.round(0.002 * sr) : 0; // tiny fades avoid clicks at cut points
+  const minFade = cutSel() ? Math.round(0.002 * sr) : 0; // tiny fades avoid clicks at cut points
   const fi = Math.min(len, Math.max(minFade, Math.round(ed.fadeIn / 1000 * sr)));
   const fo = Math.min(len, Math.max(minFade, Math.round(ed.fadeOut / 1000 * sr)));
   if (fi || fo) for (const ch of out) {
     for (let i = 0; i < fi; i++) ch[i] *= i / fi;
     for (let i = Math.max(fi, len - fo); i < len; i++) ch[i] *= (len - 1 - i) / fo;
   }
-  ed.outPeak = 0; for (const ch of out) for (let i = 0; i < len; i++) { const v = Math.abs(ch[i]); if (v > ed.outPeak) ed.outPeak = v; }
+  // a video with a selection: only that part is fixed; it goes back into the whole soundtrack with short blends at the edges
+  if (videoDoc && hasSel()) {
+    const full = [], n = Math.min(len, ed.buf.length - a), xf = Math.max(1, Math.min(Math.round(0.01 * sr), Math.floor(n / 4)));
+    for (let c = 0; c < out.length; c++) {
+      const o = ed.buf.getChannelData(Math.min(c, ed.buf.numberOfChannels - 1)).slice(), e = out[c];
+      for (let i = 0; i < n; i++) { const w = i < xf ? i / xf : i > n - 1 - xf ? (n - 1 - i) / xf : 1; o[a + i] = o[a + i] * (1 - w) + e[i] * w; }
+      full.push(o);
+    }
+    out = full;
+  }
+  const olen = out[0].length;
+  ed.outPeak = 0; for (const ch of out) for (let i = 0; i < olen; i++) { const v = Math.abs(ch[i]); if (v > ed.outPeak) ed.outPeak = v; }
   ed.out = out;
-  const ob = ac().createBuffer(out.length, len, sr);
+  const ob = ac().createBuffer(out.length, olen, sr);
   out.forEach((ch, c) => ob.copyToChannel(ch, c));
   ed.outBuf = ob;
   ed.name = editName(r);
@@ -2765,7 +2787,7 @@ function editName(r) {
   if (ed.place) parts.push(PLACES[ed.place].label.replace(/\s*\(.*\)/, '').toLowerCase() + (ed.placeAmt < 1 ? ' ' + Math.round(ed.placeAmt * 100) + '%' : ''));
   if (ed.maxDb > 0 && !ed.af) parts.push('max+' + ed.maxDb + 'dB');
   if (ed.gain) parts.push((ed.gain > 0 ? '+' : '') + ed.gain + 'dB');
-  const isCut = hasSel() && (ed.selA > 0.0005 || ed.selB < srcDur() - 0.0005);
+  const isCut = cutSel() && (ed.selA > 0.0005 || ed.selB < srcDur() - 0.0005);
   if (!parts.length) parts.push(isCut ? 'cut' : 'edit');
   return `${base} [${parts.join(' ')}].wav`;
 }
@@ -2898,7 +2920,14 @@ function drawWave() {
     const mid = H / 2, N = peaks.mn.length, k = mid * 0.92 / 127;
     g.fillStyle = '#4A5262';
     for (let x = 0; x < W; x++) { const i = Math.floor(x / W * N); g.fillRect(x, mid - peaks.mx[i] * k, 1, Math.max(1, (peaks.mx[i] - peaks.mn[i]) * k)); }
-  } else { g.fillStyle = '#1E232D'; g.fillRect(0, H / 2, W, 1); return; }
+  } else {
+    // no wave yet (a long video is still being read): the line, your selection and the playhead still show
+    g.fillStyle = '#1E232D'; g.fillRect(0, H / 2, W, 1);
+    const d = srcDur(), dp = devicePixelRatio || 1;
+    if (d && hasSel()) { const a = tToX(ed.selA), b = tToX(ed.selB); g.fillStyle = 'rgba(192,140,255,0.10)'; g.fillRect(a, 0, b - a, H); g.fillStyle = '#C08CFF'; g.fillRect(a, 0, dp, H); g.fillRect(b - dp, 0, dp, H); }
+    if (d && player.currentTime > 0) { g.fillStyle = '#fff'; g.fillRect(Math.floor(tToX(player.currentTime)), 0, 2 * dp, H); }
+    return;
+  }
   const dpr = devicePixelRatio || 1;
   if (hasSel()) {
     const a = tToX(ed.selA), b = tToX(ed.selB);
@@ -2919,7 +2948,7 @@ function drawWave() {
   let ph = -1;
   if (!player.paused || player.currentTime > 0) ph = player.currentTime;
   const ep = editPos();
-  if (ep >= 0) { const a = hasSel() ? ed.selA : 0, b = hasSel() ? ed.selB : srcDur(); ph = ed.reverse ? b - ep * ed.speed : a + ep * ed.speed; }
+  if (ep >= 0) { const a = cutSel() ? ed.selA : 0, b = cutSel() ? ed.selB : srcDur(); ph = ed.reverse ? b - ep * ed.speed : a + ep * ed.speed; }
   if (ph >= 0 && ph >= zoom.t0 && ph <= zoom.t1) { g.save(); g.shadowColor = 'rgba(192,140,255,0.95)'; g.shadowBlur = 12 * dpr; g.fillStyle = '#fff'; g.fillRect(Math.floor(tToX(ph)), 0, 2 * dpr, H); g.restore(); }
   // frequency readout under the mouse in spectrogram view
   if (viewMode !== 'wave' && ed.buf && waveHover && waveHover.y >= specTop(H) && !(ed.tool && ed.specSel.length)) {
