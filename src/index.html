@@ -366,7 +366,7 @@ body.videomode #vbox{display:block;position:absolute;top:8px;right:8px;width:var
 #vbox.away #vaway{display:flex} #vbox.away #vprev,#vbox.away #vbar{visibility:hidden}
 /* undocked: anywhere in the window, resizable from the bottom-right corner */
 body.videomode #vbox.float{position:fixed;top:var(--vy,120px);left:var(--vx,60%);width:var(--vw,420px);height:auto;max-width:none;resize:both;z-index:60;cursor:move;box-shadow:0 12px 40px rgba(0,0,0,.6);border-color:var(--line-hi)}
-body.videomode .ctl:has(#speedR),body.videomode .tog:has(#tape),body.videomode .ctl:has(#tape),body.videomode #convBtn{opacity:.35;pointer-events:none}
+body.videomode .ctl:has(#speedR),body.videomode .tog:has(#tape),body.videomode .ctl:has(#tape){opacity:.35;pointer-events:none}
 #midiPanel{display:none}
 body.midimode #midiPanel{display:flex;flex-direction:column;gap:8px}
 .mp-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
