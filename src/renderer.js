@@ -1409,7 +1409,7 @@ async function loadVideo(r, play, t) {
   player.currentTime = Math.min(pos, Math.max(0, ab.duration - 0.05));
   if (wasPlaying) player.play().catch(() => {});
   $('#saveEdit').textContent = 'Save fixed video';
-  drawWave(); updateAvg();
+  drawWave(); updateAvg(); prepSelClip();
   setStatus(`Video${info.w ? ` ${info.w}×${info.h}` : ''} · sound ${info.sr / 1000} kHz ${info.nc === 1 ? "mono" : "stereo"}${info.tracks > 1 ? ` · ${info.tracks} audio tracks, the first one is shown` : ''}. Fix the sound, then Save fixed video: the picture is copied as it is.`, true);
 }
 /* the video preview: docked over the spectrum (three sizes), undocked anywhere in the window, or popped out */
@@ -2695,7 +2695,7 @@ function processInWorker(msg) {
 async function renderEdit(autoPlay, live) {
   const t = loadToken, r = current;
   if (!r || !ed.buf) { ed.out = ed.outBuf = ed.path = null; updateClip(); drawResult(); return; }
-  if (!isEdited()) { ed.out = ed.outBuf = ed.path = null; updateClip(); drawResult(); updateAvg(); return; }
+  if (!isEdited()) { ed.out = ed.outBuf = ed.path = null; updateClip(); drawResult(); updateAvg(); prepSelClip(); return; }
   const sr = ed.buf.sampleRate;
   const a = hasSel() ? Math.floor(ed.selA * sr) : 0;
   const b = hasSel() ? Math.ceil(ed.selB * sr) : ed.buf.length;
@@ -2772,7 +2772,28 @@ async function renderEdit(autoPlay, live) {
     const p = await sb.writeEdit(ed.name, encodeWav(out, sr, out.length));
     if (ed.outBuf === ob) { ed.path = p; updateClip(); }
   } catch (e) { setStatus('Could not prepare the file: ' + e.message); }
+  prepSelClip();
 }
+// A video's selection, ready to drag out as its own WAV (with your fixes, if any). The video itself keeps its length.
+let selClip = { sig: '', path: null }, selClipTimer = null;
+const selSig = () => videoDoc && hasSel() ? [current && current.path, ed.selA.toFixed(4), ed.selB.toFixed(4), ed.out ? ed.outBuf && ed.outBuf.length : 0, ed.name].join('|') : '';
+function prepSelClip() {
+  clearTimeout(selClipTimer);
+  const sig = selSig(); if (!sig || sig === selClip.sig) return;
+  selClip = { sig, path: null };
+  selClipTimer = setTimeout(async () => {
+    if (selSig() !== sig || !ed.buf) return;
+    const sr = ed.buf.sampleRate, a = Math.floor(ed.selA * sr), b = Math.min(ed.buf.length, Math.ceil(ed.selB * sr));
+    const src = ed.out || Array.from({ length: ed.buf.numberOfChannels }, (_, c) => ed.buf.getChannelData(c));
+    const fade = Math.min(Math.round(0.002 * sr), Math.floor((b - a) / 4));
+    const chs = src.map(ch => { const o = ch.slice(a, b); for (let i = 0; i < fade; i++) { o[i] *= i / fade; o[o.length - 1 - i] *= i / fade; } return o; });
+    const t = s => { const m = Math.floor(s / 60), x = s - m * 60; return (m ? m + 'm' : '') + x.toFixed(1) + 's'; };
+    const name = `${baseOf(current.name)} [${ed.out ? 'fixed ' : ''}${t(ed.selA)} to ${t(ed.selB)}].wav`;
+    try { const p = await sb.writeEdit(name, encodeWav(chs, sr, chs.length)); if (selSig() === sig) { selClip.path = p; } }
+    catch (e) { setStatus('Could not prepare the selection: ' + e.message); }
+  }, 150);
+}
+const dragPath = () => videoDoc && hasSel() ? selClip.path : ed.path;
 function editName(r) {
   const base = r.name.replace(/\.[^.]+$/, '');
   const parts = [];
@@ -3185,7 +3206,9 @@ function inGrabZone(x) {
 canvas.addEventListener('dragstart', e => {
   e.preventDefault();
   drag = null;
-  if (ed.path) sb.startDrag(ed.path);
+  if (videoDoc && hasSel() && selSig() !== selClip.sig) prepSelClip();
+  const p = dragPath();
+  if (p) sb.startDrag(p);
   else setStatus('One moment, your edit is still being prepared. Try again in a second.');
 });
 function updateWaveHint() {
@@ -3204,7 +3227,7 @@ addEventListener('mousemove', e => {
       canvas.draggable = grab;
       const inSpec = ed.tool && viewMode !== 'wave' && (e.clientY - rect.top) * sx >= specTop(canvas.height);
       if (inSpec) { canvas.draggable = false; canvas.style.cursor = ed.tool === 'brush' ? 'none' : 'crosshair'; return; }
-      canvas.style.cursor = edge ? 'ew-resize' : grab ? (ed.path ? 'grab' : 'progress') : 'text';
+      canvas.style.cursor = edge ? 'ew-resize' : grab ? (dragPath() ? 'grab' : 'progress') : 'text';
     }
     return;
   }
