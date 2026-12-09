@@ -33,6 +33,70 @@ function granular(channels, sr, { factor, grainMs, spray }) {
   return out;
 }
 
+// Dream stretch (the PaulStretch method): long overlapping slices, each turned into frequencies,
+// given random phases and turned back. Attacks dissolve and the sound becomes a smooth, endless wash.
+// The longer the slice (blur), the dreamier it gets. The same random phases go to every channel, so stereo holds.
+const fftTabs = new Map();
+function fftN(re, im, inverse) {
+  const N = re.length;
+  let T = fftTabs.get(N);
+  if (!T) {
+    const rev = new Uint32Array(N), cos = new Float64Array(N / 2), sin = new Float64Array(N / 2);
+    for (let i = 1, j = 0; i < N; i++) { let bit = N >> 1; for (; j & bit; bit >>= 1) j ^= bit; j ^= bit; rev[i] = j; }
+    for (let k = 0; k < N / 2; k++) { cos[k] = Math.cos(2 * Math.PI * k / N); sin[k] = Math.sin(2 * Math.PI * k / N); }
+    fftTabs.set(N, T = { rev, cos, sin });
+  }
+  const { rev, cos, sin } = T, sg = inverse ? 1 : -1;
+  for (let i = 1; i < N; i++) { const j = rev[i]; if (i < j) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } }
+  for (let size = 2; size <= N; size <<= 1) {
+    const half = size >> 1, step = N / size;
+    for (let i = 0; i < N; i += size) for (let j = 0, k = 0; j < half; j++, k += step) {
+      const a = i + j, b = a + half, c = cos[k], d = sin[k] * sg;
+      const tr = re[b] * c - im[b] * d, ti = re[b] * d + im[b] * c;
+      re[b] = re[a] - tr; im[b] = im[a] - ti; re[a] += tr; im[a] += ti;
+    }
+  }
+  if (inverse) for (let i = 0; i < N; i++) { re[i] /= N; im[i] /= N; }
+}
+function dream(channels, sr, { factor, blurMs }) {
+  const n = channels[0].length, len = Math.max(1, Math.round(n * factor)), C = channels.length;
+  let W = Math.max(256, Math.round(blurMs / 1000 * sr)); W += W & 1;
+  let N = 1; while (N < W) N <<= 1;
+  const half = W >> 1, H = N / 2, win = new Float64Array(W);
+  for (let i = 0; i < W; i++) { const x = (2 * i) / (W - 1) - 1; win[i] = Math.pow(Math.max(0, 1 - x * x), 1.25); }
+  let seed = 98765; const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
+  const out = channels.map(() => new Float32Array(len)), norm = new Float32Array(len);
+  const re = new Float64Array(N), im = new Float64Array(N), pc = new Float64Array(H + 1), ps = new Float64Array(H + 1);
+  const step = half / factor;
+  for (let o = -half, pos = -half / factor; o < len; o += half, pos += step) {
+    const start = Math.floor(pos);
+    for (let k = 0; k <= H; k++) { const a = rnd() * 2 * Math.PI; pc[k] = Math.cos(a); ps[k] = Math.sin(a); }
+    // two channels at a time: one goes in the real part, the other in the imaginary part of one transform
+    for (let c = 0; c < C; c += 2) {
+      const xL = channels[c], xR = channels[c + 1], yL = out[c], yR = out[c + 1];
+      re.fill(0); im.fill(0);
+      for (let i = 0; i < W; i++) { const j = start + i; if (j >= 0 && j < n) { re[i] = xL[j] * win[i]; if (xR) im[i] = xR[j] * win[i]; } }
+      fftN(re, im, false);
+      // pull the two spectra apart, keep their strength, give both the same random phases, put them back together
+      for (let k = 0; k <= H; k++) {
+        const k2 = (N - k) % N, ar = re[k], ai = im[k], br = re[k2], bi = im[k2];
+        const mL = Math.hypot((ar + br) / 2, (ai - bi) / 2), mR = Math.hypot((ai + bi) / 2, (br - ar) / 2);
+        const Lr = mL * pc[k], Li = (k === 0 || k === H) ? 0 : mL * ps[k], Rr = mR * pc[k], Ri = (k === 0 || k === H) ? 0 : mR * ps[k];
+        re[k] = Lr - Ri; im[k] = Li + Rr;
+        if (k > 0 && k < H) { re[k2] = Lr + Ri; im[k2] = -Li + Rr; }
+      }
+      fftN(re, im, true);
+      for (let i = 0; i < W; i++) { const j = o + i; if (j >= 0 && j < len) { yL[j] += re[i] * win[i]; if (yR) yR[j] += im[i] * win[i]; } }
+    }
+    for (let i = 0; i < W; i++) { const j = o + i; if (j >= 0 && j < len) norm[j] += win[i] * win[i]; }
+  }
+  for (const y of out) for (let i = 0; i < len; i++) if (norm[i] > 1e-3) y[i] /= norm[i];
+  const rms = a => { let e = 0; for (const ch of a) for (let i = 0; i < ch.length; i += 4) e += ch[i] * ch[i]; return Math.sqrt(e / Math.max(1, a.length * a[0].length / 4)); };
+  const k = rms(channels) / Math.max(1e-9, rms(out));
+  if (k > 0.1 && k < 30) for (const y of out) for (let i = 0; i < len; i++) y[i] *= k;
+  return out;
+}
+
 // Tape mode: plain resampling, so speed and pitch move together (Catmull-Rom interpolation).
 function resample(x, speed) {
   const n = Math.max(1, Math.round(x.length / speed));
@@ -195,7 +259,7 @@ self.onmessage = (e) => {
       const r = cleanup(channels, sampleRate, { mode: clean.mode, strength: clean.strength, hum: clean.hum, hiss: clean.hiss, profile });
       channels = r.channels; info = r.info;
     }
-    if (stretch && stretch.factor > 1) channels = granular(channels, sampleRate, stretch);
+    if (stretch && stretch.factor > 1) channels = stretch.style === 'grains' ? granular(channels, sampleRate, stretch) : dream(channels, sampleRate, stretch);
     if (tape) {
       out = speed === 1 ? channels : channels.map(c => resample(c, speed));
     } else if (speed === 1 && semis === 0) {

@@ -1250,7 +1250,7 @@ async function getBuffer(r) {
 }
 
 /* Editor state. Times are in seconds of the original sound. */
-const ed = { buf: null, selA: 0, selB: 0, speed: 1, semis: 0, stretch: 1, grain: 120, spray: 20, tape: false, gain: 0, fadeIn: 0, fadeOut: 0, reverse: false, normalize: false, nr: 0, noise: null, noiseId: 0, clean: '', cleanAuto: null, af: false, afBusy: false, afReport: '', cleanNote: '', maxDb: 0, ceiling: -0.3, limitDb: 0, place: '', placeAmt: 1, eq: EQ_BANDS.map(() => 0), eqOn: false, eqMode: 'graphic', peq: PEQ_DEFAULT(), stage: null,
+const ed = { buf: null, selA: 0, selB: 0, speed: 1, semis: 0, stretch: 1, strStyle: 'dream', grain: 120, blur: 250, spray: 20, tape: false, gain: 0, fadeIn: 0, fadeOut: 0, reverse: false, normalize: false, nr: 0, noise: null, noiseId: 0, clean: '', cleanAuto: null, af: false, afBusy: false, afReport: '', cleanNote: '', maxDb: 0, ceiling: -0.3, limitDb: 0, place: '', placeAmt: 1, eq: EQ_BANDS.map(() => 0), eqOn: false, eqMode: 'graphic', peq: PEQ_DEFAULT(), stage: null,
   orig: null, specOps: [], specUndo: [], specSel: [], specVer: 0, tool: '', brushPx: 14, specAct: 'heal', specDb: 12, previewAt: -1,
   out: null, outBuf: null, outPeak: 0, path: null, name: '', rendering: false };
 const zoom = { t0: 0, t1: 0 };
@@ -2486,7 +2486,12 @@ function syncControls() {
   $('#eqBtn').classList.toggle('on', ed.eqOn); $('#eqMode').style.display = ed.eqOn ? '' : 'none'; $('#eqMode').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.q === ed.eqMode)); $('#eqFlat').style.display = ed.eqOn ? '' : 'none'; scv.classList.toggle('eq', ed.eqOn);
   speedR.value = Math.log2(ed.speed); speedN.value = +ed.speed.toFixed(2);
   $('#strR').value = Math.log10(ed.stretch); $('#strN').value = +ed.stretch.toFixed(1);
-  $('#grainR').value = $('#grainN').value = ed.grain; $('#sprayR').value = $('#sprayN').value = ed.spray;
+  const dreamy = ed.strStyle !== 'grains';
+  $('#strStyle').value = ed.strStyle; $('#sizeLbl').textContent = dreamy ? 'Blur' : 'Grain';
+  $('#grainR').max = $('#grainN').max = dreamy ? 1000 : 500;
+  $('#grainR').value = $('#grainN').value = dreamy ? ed.blur : ed.grain; $('#sprayR').value = $('#sprayN').value = ed.spray;
+  $('#sprayCtl').classList.toggle('off', dreamy);
+  $('#sizeCtl').title = dreamy ? 'Blur: how long each blended slice is. Short keeps more detail, long melts it into a cloud. Double-click for 250 ms' : 'Grain size: small grains stay close to the original, big grains sound smooth. Double-click for 120 ms';
   $('.strGroup').classList.toggle('off', ed.stretch === 1);
   pitchR.value = Math.round(ed.semis); pitchN.value = +ed.semis.toFixed(1);
   gainR.value = clamp(ed.gain, -24, 24); gainN.value = ed.gain;
@@ -2525,8 +2530,9 @@ function setStretch(v) {
 $('#strR').oninput = e => setStretch(Math.pow(10, +e.target.value));
 $('#strN').onchange = e => setStretch(e.target.value);
 $('#strR').ondblclick = () => setStretch(1);
-$('#grainR').oninput = $('#grainN').onchange = e => { ed.grain = clamp(Math.round(+e.target.value || 120), 20, 500); changed(); };
-$('#grainR').ondblclick = () => { ed.grain = 120; changed(); };
+$('#grainR').oninput = $('#grainN').onchange = e => { const v = Math.round(+e.target.value || 0); if (ed.strStyle === 'grains') ed.grain = clamp(v || 120, 20, 500); else ed.blur = clamp(v || 250, 20, 1000); changed(); };
+$('#grainR').ondblclick = () => { if (ed.strStyle === 'grains') ed.grain = 120; else ed.blur = 250; changed(); };
+$('#strStyle').onchange = e => { ed.strStyle = e.target.value; changed(); };
 $('#sprayR').oninput = $('#sprayN').onchange = e => { ed.spray = clamp(Math.round(+e.target.value || 0), 0, 100); changed(); };
 $('#sprayR').ondblclick = () => { ed.spray = 20; changed(); };
 pitchR.ondblclick = () => setPitch(0);
@@ -2719,8 +2725,8 @@ async function renderEdit(autoPlay, live) {
   const b = hasSel() ? Math.ceil(ed.selB * sr) : ed.buf.length;
   const channels = [];
   for (let c = 0; c < ed.buf.numberOfChannels; c++) channels.push(ed.buf.getChannelData(c).slice(a, b));
-  const settings = { speed: ed.speed, stretch: ed.stretch > 1 ? { factor: ed.stretch, grainMs: ed.grain, spray: ed.spray / 100 } : null, semis: ed.tape ? 0 : ed.semis, tape: ed.tape, reverse: ed.reverse, clean: ed.clean ? { mode: ed.clean, strength: ed.nr / 100, ...(ed.clean === 'auto' ? ed.cleanAuto : null) } : null, noiseId: ed.noise ? ed.noiseId : 0 };
-  const preSigOf = () => JSON.stringify([current && current.path, hasSel() ? Math.floor(ed.selA * sr) : 0, hasSel() ? Math.ceil(ed.selB * sr) : ed.buf.length, ed.speed, ed.stretch, ed.grain, ed.spray, ed.tape ? 0 : ed.semis, ed.tape, ed.reverse, ed.clean, ed.clean === 'auto' ? ed.cleanAuto : 0, ed.nr, ed.noise ? ed.noiseId : 0, ed.place, ed.placeAmt, ed.specVer]);
+  const settings = { speed: ed.speed, stretch: ed.stretch > 1 ? { factor: ed.stretch, style: ed.strStyle, grainMs: ed.grain, blurMs: ed.blur, spray: ed.spray / 100 } : null, semis: ed.tape ? 0 : ed.semis, tape: ed.tape, reverse: ed.reverse, clean: ed.clean ? { mode: ed.clean, strength: ed.nr / 100, ...(ed.clean === 'auto' ? ed.cleanAuto : null) } : null, noiseId: ed.noise ? ed.noiseId : 0 };
+  const preSigOf = () => JSON.stringify([current && current.path, hasSel() ? Math.floor(ed.selA * sr) : 0, hasSel() ? Math.ceil(ed.selB * sr) : ed.buf.length, ed.speed, ed.stretch, ed.strStyle, ed.grain, ed.blur, ed.spray, ed.tape ? 0 : ed.semis, ed.tape, ed.reverse, ed.clean, ed.clean === 'auto' ? ed.cleanAuto : 0, ed.nr, ed.noise ? ed.noiseId : 0, ed.place, ed.placeAmt, ed.specVer]);
   const sigOf = () => preSigOf() + JSON.stringify([ed.gain, ed.fadeIn, ed.fadeOut, ed.normalize, ed.maxDb, ed.ceiling, eqActive() ? [ed.eqMode, eqSetting()] : 0]);
   const preSig = preSigOf();
   // where playback is now, so a live EQ change can carry on from the same spot
@@ -2816,7 +2822,7 @@ function editName(r) {
   const base = r.name.replace(/\.[^.]+$/, '');
   const parts = [];
   if (ed.speed !== 1) parts.push(+ed.speed.toFixed(2) + 'x');
-  if (ed.stretch !== 1) parts.push('stretch ' + +ed.stretch.toFixed(1) + 'x');
+  if (ed.stretch !== 1) parts.push((ed.strStyle === 'grains' ? 'grains ' : 'dream ') + +ed.stretch.toFixed(1) + 'x');
   if (Math.abs(ed.semis) > 0.04 && !ed.tape) parts.push((ed.semis > 0 ? '+' : '') + +ed.semis.toFixed(1) + 'st');
   if (ed.tape && ed.speed !== 1) parts.push('tape');
   if (ed.reverse) parts.push('rev');

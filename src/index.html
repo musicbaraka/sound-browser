@@ -468,7 +468,7 @@ input[type=checkbox]:checked{background:var(--on-bg)!important}
 input[type=checkbox]:checked::after{background:var(--on-text)!important}
 #wavehint:empty{display:none}
 .strGroup{display:contents}
-.strGroup.off .strMore{opacity:.35;pointer-events:none}
+.strGroup.off .strMore,#sprayCtl.off{opacity:.35;pointer-events:none}
 </style>
 </head>
 <body>
@@ -557,8 +557,9 @@ input[type=checkbox]:checked::after{background:var(--on-text)!important}
     <label class="ctl" id="pitchCtl" title="Double-click the slider to reset">Pitch <input id="pitchR" type="range" min="-24" max="24" step="1" value="0"><input id="pitchN" type="number" min="-24" max="24" step="0.1" value="0">st</label>
     <label class="ctl" title="Tape: slower is lower, faster is higher, like a sampler or tape machine"><input type="checkbox" id="tape"> Tape</label>
     <span class="strGroup"><label class="ctl" title="Granular stretch: makes the sound longer without changing its pitch, from 1x (off) to 100x. A short hit becomes a long texture or drone. Double-click to turn it off">Stretch <input id="strR" type="range" min="0" max="2" step="0.01" value="0"><input id="strN" type="number" min="1" max="100" step="0.1" value="1">x</label>
-    <label class="ctl strMore" title="Grain size: small grains stay close to the original, big grains sound smooth and dreamy. Double-click for 120 ms">Grain <input id="grainR" type="range" min="20" max="500" step="5" value="120"><input id="grainN" type="number" min="20" max="500" step="5" value="120">ms</label>
-    <label class="ctl strMore" title="Spray: how much each grain wanders around the sound. Low is faithful, high is a cloud of texture. Double-click for 20%">Spray <input id="sprayR" type="range" min="0" max="100" step="1" value="20"><input id="sprayN" type="number" min="0" max="100" step="1" value="20">%</label></span>
+    <label class="ctl strMore" title="Dream: a smooth, endless wash, the more you stretch the dreamier it gets. Grains: small pieces of the sound, more texture and movement"><select id="strStyle"><option value="dream">Dream</option><option value="grains">Grains</option></select></label>
+    <label class="ctl strMore" id="sizeCtl" title="Blur: how long each blended slice is. Short keeps more detail, long melts it into a cloud. Double-click to reset"><span id="sizeLbl">Blur</span> <input id="grainR" type="range" min="20" max="1000" step="5" value="250"><input id="grainN" type="number" min="20" max="1000" step="5" value="250">ms</label>
+    <label class="ctl strMore" id="sprayCtl" title="Spray: how much each grain wanders around the sound. Low is faithful, high is a cloud of texture. Double-click for 20%">Spray <input id="sprayR" type="range" min="0" max="100" step="1" value="20"><input id="sprayN" type="number" min="0" max="100" step="1" value="20">%</label></span>
     <label class="ctl" title="Double-click the slider to reset">Volume <input id="gainR" type="range" min="-24" max="24" step="0.5" value="0"><input id="gainN" type="number" min="-60" max="24" step="0.5" value="0">dB</label>
     <label class="ctl">Fade in <input id="fadeIn" type="number" min="0" max="60000" step="10" value="0">ms</label>
     <label class="ctl">Fade out <input id="fadeOut" type="number" min="0" max="60000" step="10" value="0">ms</label>
