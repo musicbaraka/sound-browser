@@ -1250,7 +1250,7 @@ async function getBuffer(r) {
 }
 
 /* Editor state. Times are in seconds of the original sound. */
-const ed = { buf: null, selA: 0, selB: 0, speed: 1, semis: 0, tape: false, gain: 0, fadeIn: 0, fadeOut: 0, reverse: false, normalize: false, nr: 0, noise: null, noiseId: 0, clean: '', cleanAuto: null, af: false, afBusy: false, afReport: '', cleanNote: '', maxDb: 0, ceiling: -0.3, limitDb: 0, place: '', placeAmt: 1, eq: EQ_BANDS.map(() => 0), eqOn: false, eqMode: 'graphic', peq: PEQ_DEFAULT(), stage: null,
+const ed = { buf: null, selA: 0, selB: 0, speed: 1, semis: 0, stretch: 1, grain: 120, spray: 20, tape: false, gain: 0, fadeIn: 0, fadeOut: 0, reverse: false, normalize: false, nr: 0, noise: null, noiseId: 0, clean: '', cleanAuto: null, af: false, afBusy: false, afReport: '', cleanNote: '', maxDb: 0, ceiling: -0.3, limitDb: 0, place: '', placeAmt: 1, eq: EQ_BANDS.map(() => 0), eqOn: false, eqMode: 'graphic', peq: PEQ_DEFAULT(), stage: null,
   orig: null, specOps: [], specUndo: [], specSel: [], specVer: 0, tool: '', brushPx: 14, specAct: 'heal', specDb: 12, previewAt: -1,
   out: null, outBuf: null, outPeak: 0, path: null, name: '', rendering: false };
 const zoom = { t0: 0, t1: 0 };
@@ -1260,7 +1260,7 @@ const cutSel = () => !videoDoc && hasSel();
 const eqActive = () => ed.eqOn && (ed.eqMode === 'param' ? peqActive(ed.peq) : ed.eq.some(g => g));
 const eqSetting = () => ed.eqMode === 'param' ? ed.peq : ed.eq;
 const curCoefs = sr => ed.eqMode === 'param' ? peqCoefs(ed.peq, sr) : eqCoefs(ed.eq, sr);
-const paramsChanged = () => ed.specOps.length > 0 || eqActive() || !!ed.place || ed.maxDb > 0 || !!ed.clean || ed.speed !== 1 || ed.semis !== 0 || ed.gain !== 0 || ed.fadeIn > 0 || ed.fadeOut > 0 || ed.reverse || ed.normalize;
+const paramsChanged = () => ed.specOps.length > 0 || eqActive() || !!ed.place || ed.maxDb > 0 || !!ed.clean || ed.speed !== 1 || ed.stretch !== 1 || ed.semis !== 0 || ed.gain !== 0 || ed.fadeIn > 0 || ed.fadeOut > 0 || ed.reverse || ed.normalize;
 const isEdited = () => !!ed.buf && (cutSel() || paramsChanged());
 const srcDur = () => ed.buf ? ed.buf.duration : (player.duration || 0);
 
@@ -1460,7 +1460,7 @@ function syncVideoPreview() {
   if (videoDoc ? !videoDoc.hasVideo : !videoEarly) return;
   const v = $('#vprev'); if (!v.src) return;
   const playing = !player.paused || !!eSrc;
-  const t = eSrc ? editPos() * ed.speed : player.currentTime;
+  const t = eSrc ? editPos() * effSpeed() : player.currentTime;
   if (Math.abs(v.currentTime - t) > (playing ? 0.15 : 0.02)) v.currentTime = t;
   if (playing && v.paused) v.play().catch(() => {}); else if (!playing && !v.paused) v.pause();
 }
@@ -2063,7 +2063,7 @@ function srcToOut(t) {
   if (ed.reverse) return -1;
   const a = cutSel() ? ed.selA : 0, b = cutSel() ? ed.selB : srcDur();
   if (t < a || t > b) return -1;
-  return (t - a) / ed.speed;
+  return (t - a) / effSpeed();
 }
 function playFrom(t) {
   if (ed.specOps.length && ed.outBuf && !cutSel()) { const o = srcToOut(t || 0); if (o >= 0 && o < ed.outBuf.duration) { playEdit(Math.max(o, 0.0001)); return; } }
@@ -2074,7 +2074,7 @@ function playFrom(t) {
 // the same moment of the edit back in the source
 function outToSrc(o) {
   const a = cutSel() ? ed.selA : 0, b = cutSel() ? ed.selB : srcDur();
-  return ed.reverse ? Math.max(a, b - o * ed.speed) : Math.min(b, a + o * ed.speed);
+  return ed.reverse ? Math.max(a, b - o * effSpeed()) : Math.min(b, a + o * effSpeed());
 }
 // play continues from where you stopped (or clicked); at the very end it starts over
 function play() {
@@ -2485,6 +2485,9 @@ function syncControls() {
   syncSpecTools();
   $('#eqBtn').classList.toggle('on', ed.eqOn); $('#eqMode').style.display = ed.eqOn ? '' : 'none'; $('#eqMode').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.q === ed.eqMode)); $('#eqFlat').style.display = ed.eqOn ? '' : 'none'; scv.classList.toggle('eq', ed.eqOn);
   speedR.value = Math.log2(ed.speed); speedN.value = +ed.speed.toFixed(2);
+  $('#strR').value = Math.log10(ed.stretch); $('#strN').value = +ed.stretch.toFixed(1);
+  $('#grainR').value = $('#grainN').value = ed.grain; $('#sprayR').value = $('#sprayN').value = ed.spray;
+  $('.strGroup').classList.toggle('off', ed.stretch === 1);
   pitchR.value = Math.round(ed.semis); pitchN.value = +ed.semis.toFixed(1);
   gainR.value = clamp(ed.gain, -24, 24); gainN.value = ed.gain;
   $('#tape').checked = ed.tape; $('#reverse').checked = ed.reverse; $('#normalize').checked = ed.normalize;
@@ -2511,6 +2514,21 @@ $('#normalize').onchange = e => { ed.normalize = e.target.checked; changed(); };
 $('#fadeIn').onchange = e => { ed.fadeIn = Math.max(0, +e.target.value || 0); changed(); };
 $('#fadeOut').onchange = e => { ed.fadeOut = Math.max(0, +e.target.value || 0); changed(); };
 speedR.ondblclick = () => setSpeed(1);
+// Granular stretch. The result is kept under 10 minutes so it stays quick to make and to save.
+const effSpeed = () => ed.speed / ed.stretch;
+function setStretch(v) {
+  let f = clamp(+v || 1, 1, 100); if (f < 1.02) f = 1;
+  const d = (hasSel() ? ed.selB - ed.selA : srcDur()) || 1, cap = Math.max(1, 600 / d);
+  if (f > cap) { f = Math.floor(cap * 10) / 10; setStatus(`Stretch is limited to ${f}x here so the result stays under 10 minutes. Select a shorter part to stretch it more.`); }
+  ed.stretch = f; changed();
+}
+$('#strR').oninput = e => setStretch(Math.pow(10, +e.target.value));
+$('#strN').onchange = e => setStretch(e.target.value);
+$('#strR').ondblclick = () => setStretch(1);
+$('#grainR').oninput = $('#grainN').onchange = e => { ed.grain = clamp(Math.round(+e.target.value || 120), 20, 500); changed(); };
+$('#grainR').ondblclick = () => { ed.grain = 120; changed(); };
+$('#sprayR').oninput = $('#sprayN').onchange = e => { ed.spray = clamp(Math.round(+e.target.value || 0), 0, 100); changed(); };
+$('#sprayR').ondblclick = () => { ed.spray = 20; changed(); };
 pitchR.ondblclick = () => setPitch(0);
 gainR.ondblclick = () => { ed.gain = 0; changed(); };
 // Clean presets: one click for the usual problems
@@ -2544,7 +2562,7 @@ $('#learnNoise').onclick = async () => {
 };
 $('#resetEdit').onclick = () => { resetEdit(true); };
 function resetEdit(rerender) {
-  Object.assign(ed, { selA: 0, selB: 0, speed: 1, semis: 0, tape: ed.tape, gain: 0, fadeIn: 0, fadeOut: 0, reverse: false, normalize: false, nr: 0, noise: null, clean: '', cleanAuto: null, af: false, afReport: '', declicked: null, cleanNote: '', maxDb: 0, place: '', placeAmt: 1, eq: EQ_BANDS.map(() => 0), peq: PEQ_DEFAULT() });
+  Object.assign(ed, { selA: 0, selB: 0, speed: 1, stretch: 1, semis: 0, tape: ed.tape, gain: 0, fadeIn: 0, fadeOut: 0, reverse: false, normalize: false, nr: 0, noise: null, clean: '', cleanAuto: null, af: false, afReport: '', declicked: null, cleanNote: '', maxDb: 0, place: '', placeAmt: 1, eq: EQ_BANDS.map(() => 0), peq: PEQ_DEFAULT() });
   if (ed.tape) ed.semis = 0;
   // spectral fixes go too: back to the sound as it was loaded
   if (ed.specOps.length && ed.orig) { ed.buf = ed.orig; waveCache = null; }
@@ -2657,7 +2675,7 @@ function abToggle() {
   if (!ed.buf || !ed.outBuf) { setStatus('Nothing to compare yet. Try Auto Fix or change a setting first.'); return; }
   const a = cutSel() ? ed.selA : 0;
   if (eSrc) {
-    const pos = editPos(), t0 = ed.reverse ? a : a + pos * ed.speed;
+    const pos = editPos(), t0 = ed.reverse ? a : a + pos * effSpeed();
     stopAll(); ac().resume(); player.currentTime = Math.max(0, t0); player.play().catch(() => {});
     setStatus('Original · press O for the edit', true);
   } else {
@@ -2701,12 +2719,12 @@ async function renderEdit(autoPlay, live) {
   const b = hasSel() ? Math.ceil(ed.selB * sr) : ed.buf.length;
   const channels = [];
   for (let c = 0; c < ed.buf.numberOfChannels; c++) channels.push(ed.buf.getChannelData(c).slice(a, b));
-  const settings = { speed: ed.speed, semis: ed.tape ? 0 : ed.semis, tape: ed.tape, reverse: ed.reverse, clean: ed.clean ? { mode: ed.clean, strength: ed.nr / 100, ...(ed.clean === 'auto' ? ed.cleanAuto : null) } : null, noiseId: ed.noise ? ed.noiseId : 0 };
-  const preSigOf = () => JSON.stringify([current && current.path, hasSel() ? Math.floor(ed.selA * sr) : 0, hasSel() ? Math.ceil(ed.selB * sr) : ed.buf.length, ed.speed, ed.tape ? 0 : ed.semis, ed.tape, ed.reverse, ed.clean, ed.clean === 'auto' ? ed.cleanAuto : 0, ed.nr, ed.noise ? ed.noiseId : 0, ed.place, ed.placeAmt, ed.specVer]);
+  const settings = { speed: ed.speed, stretch: ed.stretch > 1 ? { factor: ed.stretch, grainMs: ed.grain, spray: ed.spray / 100 } : null, semis: ed.tape ? 0 : ed.semis, tape: ed.tape, reverse: ed.reverse, clean: ed.clean ? { mode: ed.clean, strength: ed.nr / 100, ...(ed.clean === 'auto' ? ed.cleanAuto : null) } : null, noiseId: ed.noise ? ed.noiseId : 0 };
+  const preSigOf = () => JSON.stringify([current && current.path, hasSel() ? Math.floor(ed.selA * sr) : 0, hasSel() ? Math.ceil(ed.selB * sr) : ed.buf.length, ed.speed, ed.stretch, ed.grain, ed.spray, ed.tape ? 0 : ed.semis, ed.tape, ed.reverse, ed.clean, ed.clean === 'auto' ? ed.cleanAuto : 0, ed.nr, ed.noise ? ed.noiseId : 0, ed.place, ed.placeAmt, ed.specVer]);
   const sigOf = () => preSigOf() + JSON.stringify([ed.gain, ed.fadeIn, ed.fadeOut, ed.normalize, ed.maxDb, ed.ceiling, eqActive() ? [ed.eqMode, eqSetting()] : 0]);
   const preSig = preSigOf();
   // where playback is now, so a live EQ change can carry on from the same spot
-  const swapPos = !live ? -1 : eSrc ? editPos() : (!player.paused && !cutSel() && ed.speed === 1 && !ed.reverse ? player.currentTime : -1);
+  const swapPos = !live ? -1 : eSrc ? editPos() : (!player.paused && !cutSel() && ed.speed === 1 && ed.stretch === 1 && !ed.reverse ? player.currentTime : -1);
   let out;
   if (ed.stage && ed.stage.sig === preSig) out = ed.stage.out.map(c => c.slice()); // only the EQ or the level changed: skip the slow part
   else {
@@ -2798,6 +2816,7 @@ function editName(r) {
   const base = r.name.replace(/\.[^.]+$/, '');
   const parts = [];
   if (ed.speed !== 1) parts.push(+ed.speed.toFixed(2) + 'x');
+  if (ed.stretch !== 1) parts.push('stretch ' + +ed.stretch.toFixed(1) + 'x');
   if (Math.abs(ed.semis) > 0.04 && !ed.tape) parts.push((ed.semis > 0 ? '+' : '') + +ed.semis.toFixed(1) + 'st');
   if (ed.tape && ed.speed !== 1) parts.push('tape');
   if (ed.reverse) parts.push('rev');
@@ -2969,7 +2988,7 @@ function drawWave() {
   let ph = -1;
   if (!player.paused || player.currentTime > 0) ph = player.currentTime;
   const ep = editPos();
-  if (ep >= 0) { const a = cutSel() ? ed.selA : 0, b = cutSel() ? ed.selB : srcDur(); ph = ed.reverse ? b - ep * ed.speed : a + ep * ed.speed; }
+  if (ep >= 0) { const a = cutSel() ? ed.selA : 0, b = cutSel() ? ed.selB : srcDur(); ph = ed.reverse ? b - ep * effSpeed() : a + ep * effSpeed(); }
   if (ph >= 0 && ph >= zoom.t0 && ph <= zoom.t1) { g.save(); g.shadowColor = 'rgba(192,140,255,0.95)'; g.shadowBlur = 12 * dpr; g.fillStyle = '#fff'; g.fillRect(Math.floor(tToX(ph)), 0, 2 * dpr, H); g.restore(); }
   // frequency readout under the mouse in spectrogram view
   if (viewMode !== 'wave' && ed.buf && waveHover && waveHover.y >= specTop(H) && !(ed.tool && ed.specSel.length)) {

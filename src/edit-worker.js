@@ -5,6 +5,34 @@ import { analyzeSound } from './autofix.mjs';
 import { declick } from './declick.mjs';
 import { spectralEdit, wandSelect } from './spectral.mjs';
 
+// Granular stretch: the sound is cut into small overlapping grains (Hann windows) laid out
+// further apart than they were read, so it lasts `factor` times longer at the same pitch.
+// Spray lets each grain read from a slightly random spot, which turns it into a texture.
+// The same random spot is used on every channel, so the stereo image holds.
+function granular(channels, sr, { factor, grainMs, spray }) {
+  const n = channels[0].length, len = Math.max(1, Math.round(n * factor));
+  const G = Math.max(64, Math.round(grainMs / 1000 * sr)), hop = Math.max(16, Math.round(G / 6));  // six grains overlap
+  const win = new Float32Array(G); for (let i = 0; i < G; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / G);
+  const sprayS = spray * Math.min(0.5, 0.25 + grainMs / 1000) * sr;   // how far a grain may wander, in samples
+  let seed = 12345; const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
+  const out = channels.map(() => new Float32Array(len)), norm = new Float32Array(len);
+  for (let o = -G + hop; o < len; o += hop) {
+    let src = Math.round((o + G / 2) / factor - G / 2 + (rnd() * 2 - 1) * sprayS);
+    src = Math.max(0, Math.min(n - G, src));
+    for (let c = 0; c < channels.length; c++) {
+      const x = channels[c], y = out[c];
+      for (let i = 0; i < G; i++) { const j = o + i; if (j < 0 || j >= len) continue; const v = src + i < n ? x[src + i] : 0; y[j] += v * win[i]; }
+    }
+    for (let i = 0; i < G; i++) { const j = o + i; if (j >= 0 && j < len) norm[j] += win[i]; }
+  }
+  for (const y of out) for (let i = 0; i < len; i++) if (norm[i] > 1e-3) y[i] /= norm[i];
+  // grains that do not line up add up quieter than the original: bring the level back to where it was
+  const rms = a => { let e = 0; for (const ch of a) for (let i = 0; i < ch.length; i += 4) e += ch[i] * ch[i]; return Math.sqrt(e / Math.max(1, a.length * a[0].length / 4)); };
+  const k = rms(channels) / Math.max(1e-9, rms(out));
+  if (k > 1 && k < 30) for (const y of out) for (let i = 0; i < len; i++) y[i] *= k;
+  return out;
+}
+
 // Tape mode: plain resampling, so speed and pitch move together (Catmull-Rom interpolation).
 function resample(x, speed) {
   const n = Math.max(1, Math.round(x.length / speed));
@@ -160,13 +188,14 @@ self.onmessage = (e) => {
     return;
   }
   let { channels } = e.data;
-  const { sampleRate, speed, semis, tape, reverse, clean, profile } = e.data;
+  const { sampleRate, speed, semis, tape, reverse, clean, profile, stretch } = e.data;
   let out, info = {};
   try {
     if (clean && clean.mode) {
       const r = cleanup(channels, sampleRate, { mode: clean.mode, strength: clean.strength, hum: clean.hum, hiss: clean.hiss, profile });
       channels = r.channels; info = r.info;
     }
+    if (stretch && stretch.factor > 1) channels = granular(channels, sampleRate, stretch);
     if (tape) {
       out = speed === 1 ? channels : channels.map(c => resample(c, speed));
     } else if (speed === 1 && semis === 0) {

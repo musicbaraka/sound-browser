@@ -366,7 +366,7 @@ body.videomode #vbox{display:block;position:absolute;top:8px;right:8px;width:var
 #vbox.away #vaway{display:flex} #vbox.away #vprev,#vbox.away #vbar{visibility:hidden}
 /* undocked: anywhere in the window, resizable from the bottom-right corner */
 body.videomode #vbox.float{position:fixed;top:var(--vy,120px);left:var(--vx,60%);width:var(--vw,420px);height:auto;max-width:none;resize:both;z-index:60;cursor:move;box-shadow:0 12px 40px rgba(0,0,0,.6);border-color:var(--line-hi)}
-body.videomode .ctl:has(#speedR),body.videomode .tog:has(#tape),body.videomode .ctl:has(#tape){opacity:.35;pointer-events:none}
+body.videomode .ctl:has(#speedR),body.videomode .strGroup,body.videomode .tog:has(#tape),body.videomode .ctl:has(#tape){opacity:.35;pointer-events:none}
 #midiPanel{display:none}
 body.midimode #midiPanel{display:flex;flex-direction:column;gap:8px}
 .mp-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -467,6 +467,8 @@ input[type=checkbox]{accent-color:var(--accent)}
 input[type=checkbox]:checked{background:var(--on-bg)!important}
 input[type=checkbox]:checked::after{background:var(--on-text)!important}
 #wavehint:empty{display:none}
+.strGroup{display:contents}
+.strGroup.off .strMore{opacity:.35;pointer-events:none}
 </style>
 </head>
 <body>
@@ -554,6 +556,9 @@ input[type=checkbox]:checked::after{background:var(--on-text)!important}
     <label class="ctl" title="Double-click the slider to reset">Speed <input id="speedR" type="range" min="-2" max="2" step="0.01" value="0"><input id="speedN" type="number" min="0.25" max="4" step="0.01" value="1">x</label>
     <label class="ctl" id="pitchCtl" title="Double-click the slider to reset">Pitch <input id="pitchR" type="range" min="-24" max="24" step="1" value="0"><input id="pitchN" type="number" min="-24" max="24" step="0.1" value="0">st</label>
     <label class="ctl" title="Tape: slower is lower, faster is higher, like a sampler or tape machine"><input type="checkbox" id="tape"> Tape</label>
+    <span class="strGroup"><label class="ctl" title="Granular stretch: makes the sound longer without changing its pitch, from 1x (off) to 100x. A short hit becomes a long texture or drone. Double-click to turn it off">Stretch <input id="strR" type="range" min="0" max="2" step="0.01" value="0"><input id="strN" type="number" min="1" max="100" step="0.1" value="1">x</label>
+    <label class="ctl strMore" title="Grain size: small grains stay close to the original, big grains sound smooth and dreamy. Double-click for 120 ms">Grain <input id="grainR" type="range" min="20" max="500" step="5" value="120"><input id="grainN" type="number" min="20" max="500" step="5" value="120">ms</label>
+    <label class="ctl strMore" title="Spray: how much each grain wanders around the sound. Low is faithful, high is a cloud of texture. Double-click for 20%">Spray <input id="sprayR" type="range" min="0" max="100" step="1" value="20"><input id="sprayN" type="number" min="0" max="100" step="1" value="20">%</label></span>
     <label class="ctl" title="Double-click the slider to reset">Volume <input id="gainR" type="range" min="-24" max="24" step="0.5" value="0"><input id="gainN" type="number" min="-60" max="24" step="0.5" value="0">dB</label>
     <label class="ctl">Fade in <input id="fadeIn" type="number" min="0" max="60000" step="10" value="0">ms</label>
     <label class="ctl">Fade out <input id="fadeOut" type="number" min="0" max="60000" step="10" value="0">ms</label>
