@@ -17,6 +17,7 @@ function granular(channels, sr, { factor, grainMs, spray }) {
   let seed = 12345; const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
   const out = channels.map(() => new Float32Array(len)), norm = new Float32Array(len);
   for (let o = -G + hop; o < len; o += hop) {
+    if ((o & 0xffff) < hop) tell(o / len);
     let src = Math.round((o + G / 2) / factor - G / 2 + (rnd() * 2 - 1) * sprayS);
     src = Math.max(0, Math.min(n - G, src));
     for (let c = 0; c < channels.length; c++) {
@@ -69,6 +70,7 @@ function dream(channels, sr, { factor, blurMs }) {
   const re = new Float64Array(N), im = new Float64Array(N), pc = new Float64Array(H + 1), ps = new Float64Array(H + 1);
   const step = half / factor;
   for (let o = -half, pos = -half / factor; o < len; o += half, pos += step) {
+    tell(o / len);
     const start = Math.floor(pos);
     for (let k = 0; k <= H; k++) { const a = rnd() * 2 * Math.PI; pc[k] = Math.cos(a); ps[k] = Math.sin(a); }
     // two channels at a time: one goes in the real part, the other in the imaginary part of one transform
@@ -224,8 +226,12 @@ function denoise(x, prof, amountDb) {
   return y;
 }
 
+// how far a long job has come (0 to 1), sent a few times a second
+let jobNow = 0, lastTell = 0, span = [0, 1];
+function tell(f) { const now = Date.now(); if (now - lastTell < 150) return; lastTell = now; self.postMessage({ id: jobNow, progress: span[0] + (span[1] - span[0]) * Math.max(0, Math.min(1, f)) }); }
 self.onmessage = (e) => {
   const { id, cmd } = e.data;
+  jobNow = id; lastTell = 0; span = [0, 1];
   if (cmd === 'wand') {
     try { const r = wandSelect(e.data.channels, e.data.sampleRate, e.data.t, e.data.f, e.data.opts, e.data.fmin); self.postMessage({ id, shapes: r.shapes, info: r.info }); }
     catch (err) { self.postMessage({ id, error: String(err && err.message || err) }); }
@@ -255,11 +261,16 @@ self.onmessage = (e) => {
   const { sampleRate, speed, semis, tape, reverse, clean, profile, stretch } = e.data;
   let out, info = {};
   try {
+    const stages = (clean && clean.mode ? 1 : 0) + (stretch && stretch.factor > 1 ? 3 : 0) + (speed !== 1 || semis !== 0 ? 1 : 0) || 1;
+    let done = 0; const stage = w => { span = [done / stages, (done + w) / stages]; done += w; tell(0); };
     if (clean && clean.mode) {
+      stage(1);
       const r = cleanup(channels, sampleRate, { mode: clean.mode, strength: clean.strength, hum: clean.hum, hiss: clean.hiss, profile });
       channels = r.channels; info = r.info;
     }
+    if (stretch && stretch.factor > 1) stage(3);
     if (stretch && stretch.factor > 1) channels = stretch.style === 'grains' ? granular(channels, sampleRate, stretch) : dream(channels, sampleRate, stretch);
+    if (speed !== 1 || semis !== 0) stage(1);
     if (tape) {
       out = speed === 1 ? channels : channels.map(c => resample(c, speed));
     } else if (speed === 1 && semis === 0) {

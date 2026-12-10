@@ -474,6 +474,12 @@ body.longmode #editPart,body.partmode #editPart{display:inline-flex}
 body.partmode #editPart{background:var(--panel2)!important;color:var(--text)!important;border:1px solid var(--line)!important}
 /* a long recording is edited one part at a time: the tools wake up once a part is open */
 body.longmode #edit > :not(#editPart),body.longmode #edit .strGroup > *,body.longmode #saveEdit{opacity:.35;pointer-events:none}
+#wavebox{position:relative}
+#busy{position:absolute;left:0;right:0;top:0;height:4px;display:none;overflow:hidden;background:rgba(192,140,255,.14);z-index:6;border-radius:2px;pointer-events:none}
+#busy.on{display:block}
+#busy i{position:absolute;top:0;bottom:0;left:0;width:0;background:linear-gradient(90deg,#FF8A4C,#C08CFF,#5BE3FF);transition:width .25s ease-out}
+#busy.ind i{width:28%;transition:none;animation:busyslide 1.1s ease-in-out infinite alternate}
+@keyframes busyslide{from{left:-6%}to{left:78%}}
 </style>
 </head>
 <body>
@@ -540,7 +546,7 @@ body.longmode #edit > :not(#editPart),body.longmode #edit .strGroup > *,body.lon
     <div id="ctrls"><button id="convBtn" title="Convert this sound to MP3, WAV, AIFF or FLAC. For a MIDI file, it turns the song into audio with your instruments, tempo and effects (C)">⇄ Convert</button><button id="reveal" title="Show in Explorer (E)">Show in folder</button><button id="loopBtn" title="Loop playback (L)">⟳ Loop</button><input type="checkbox" id="loop" hidden><span style="color:var(--dim)">Vol</span><input id="vol" type="range" min="0" max="1" step="0.01" value="0.8"></div>
   </div>
   <div id="viz">
-    <div id="wavebox"><canvas id="wave"></canvas><div id="wavehint">Drag to select · wheel to zoom · double-click to see all</div></div>
+    <div id="wavebox"><div id="busy"><i></i></div><canvas id="wave"></canvas><div id="wavehint">Drag to select · wheel to zoom · double-click to see all</div></div>
     <div id="wheels">
       <div class="wh" id="whMod" title="Mod wheel. Follows the file as it plays (the grey mark). Grab it to hold it where you want; the file's mod wheel is then ignored. Double-click to hand it back to the file."><span class="wl">Mod</span><div class="wtr"><i class="wfile"></i><b class="wknob"></b></div><span class="wv" id="whModV">0</span></div>
       <div class="wside">
@@ -578,10 +584,11 @@ body.longmode #edit > :not(#editPart),body.longmode #edit .strGroup > *,body.lon
       <option value="hiss">Remove hiss</option>
       <option value="hum">Remove hum and buzz</option>
       <option value="rumble">Remove rumble</option>
+      <option value="room">Reduce room echo</option>
       <option value="voice">Clean up voice</option>
       <option value="auto">Auto Fix (what it found)</option>
     </select></label>
-    <label class="ctl" id="nrCtl" title="How strongly noise and hiss are reduced. Double-click the slider to reset"><input id="nrR" type="range" min="0" max="100" step="1" value="0"><input id="nrN" type="number" min="0" max="100" step="1" value="0">%</label>
+    <label class="ctl" id="nrCtl" title="How strongly noise, hiss or room echo is reduced. Double-click the slider to reset"><input id="nrR" type="range" min="0" max="100" step="1" value="0"><input id="nrN" type="number" min="0" max="100" step="1" value="0">%</label>
     <button id="learnNoise" disabled title="Select a part with only noise (hiss, hum, room tone), then click here">Learn noise</button>
     <span class="ctl" id="nrProf" title="Without a learned profile, the noise floor is estimated automatically">auto</span>
     <span class="sep"></span>

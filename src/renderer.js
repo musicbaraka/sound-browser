@@ -323,7 +323,7 @@ async function convEstimate() {
   if (t === conv.token && $('#conv').classList.contains('show')) convRender();
 }
 async function convDecode(r) {
-  if (isMidiRec(r)) return renderMidiAudio(r, p => { if (conv.r === r && !conv.ab) $('#conv-sinfo').textContent = `Playing the song into audio with your settings… ${Math.round(p * 100)}%`; });
+  if (isMidiRec(r)) return renderMidiAudio(r, p => { busySet('midi', p); if (conv.r === r && !conv.ab) $('#conv-sinfo').textContent = `Playing the song into audio with your settings… ${Math.round(p * 100)}%`; }).finally(() => busyDone('midi'));
   if (r === current && ed.orig) return ed.orig;
   let buf = await getBuffer(r);
   if (IS_AIFF(r.ext)) buf = aiffToWav(buf);
@@ -1314,7 +1314,7 @@ async function loadLong(r, key, cached, t) {
         for (let i = 0; i < d.length; i++) { const b = Math.min(N_PEAKS - 1, Math.floor((s0 + i) / step)), v = d[i]; if (v < lo[b]) lo[b] = v; else if (v > hi[b]) hi[b] = v; }
       }
       const pct = Math.floor((timestamp - t0) / Math.max(1e-6, dur - t0) * 100);
-      if (pct >= lastPct + 2) { lastPct = pct; say(` Drawing the wave… ${pct}%`); }
+      if (pct >= lastPct + 2) { lastPct = pct; say(` Drawing the wave… ${pct}%`); busySet('wave', pct / 100); }
       if (performance.now() - lastDraw > 700) {       // the wave grows as it is read
         lastDraw = performance.now();
         for (let i = 0; i < N_PEAKS; i++) { mn[i] = Math.max(-127, Math.round(lo[i] * 127)); mx[i] = Math.min(127, Math.round(hi[i] * 127)); }
@@ -1323,8 +1323,9 @@ async function loadLong(r, key, cached, t) {
     }
     for (let i = 0; i < N_PEAKS; i++) { mn[i] = Math.max(-127, Math.round(lo[i] * 127)); mx[i] = Math.min(127, Math.round(hi[i] * 127)); }
     peaks = { mn, mx }; waveCache = null; drawWave(); dbPut(key, peaks);
-    longDoc.ready = true; say();
-  } catch (e) { if (t === loadToken) say(' (The wave could not be drawn for this file, but you can still select and edit parts.)'); }
+    longDoc.ready = true; say(); busyDone('wave');
+  } catch (e) {
+    busyDone('wave'); if (t === loadToken) say(' (The wave could not be drawn for this file, but you can still select and edit parts.)'); }
 }
 // open the selected part of a long recording as its own sound, with every tool
 async function editLongPart() {
@@ -1343,12 +1344,13 @@ async function editLongPart() {
     const len = Math.max(1, Math.round((b - a) * sr)), chans = Array.from({ length: nc }, () => new Float32Array(len));
     for await (const { buffer, timestamp } of new M.AudioBufferSink(at).buffers(t0 + a, t0 + b)) {
       if (t !== loadToken) return;
-      const off = Math.round((timestamp - t0 - a) * sr);
+      const off = Math.round((timestamp - t0 - a) * sr); busySet('part', (timestamp - t0 - a) / (b - a));
       for (let c = 0; c < nc; c++) {
         const d = buffer.getChannelData(Math.min(c, buffer.numberOfChannels - 1));
         for (let i = 0; i < d.length; i++) { const j = off + i; if (j >= 0 && j < len) chans[c][j] = d[i]; }
       }
     }
+    busyDone('part');
     const name = `${baseOf(r.name)} [${hms(a)} to ${hms(b)}].wav`;
     const p = await sb.writeEdit(name, encodeWav(chans, sr, nc));
     const f = await sb.openQuick(p); if (!f) throw new Error('the part could not be opened');
@@ -1356,7 +1358,7 @@ async function editLongPart() {
     sel = -1; current = part; render();
     await load(part, true);
     setStatus(`Editing ${hms(a)} to ${hms(b)} of ${r.name}. Save next to original puts it beside the long recording.`, true);
-  } catch (e) { setStatus('Could not open that part: ' + (e.message || e)); }
+  } catch (e) { busyDone('part'); setStatus('Could not open that part: ' + (e.message || e)); }
 }
 function backToLong() {
   if (!current || !current.partOf) return;
@@ -1364,6 +1366,7 @@ function backToLong() {
 }
 
 async function load(r, play) {
+  busyDone('open', 'wave', 'video', 'part', 'edit', 'af');
   longDoc = null; document.body.classList.remove('longmode');
   document.body.classList.toggle('partmode', !!r.isPart); $('#editPart').textContent = r.isPart ? '← Whole recording' : 'Edit this part';
   const t = ++loadToken;
@@ -1405,6 +1408,7 @@ async function load(r, play) {
     if (t !== loadToken) return;
   }
   if (isLong(r)) return loadLong(r, key, cached, t);
+  busySet('open', null);
   try {
     const buf = aiffBuf ? aiffBuf.slice(0) : await getBuffer(r);
     if (t !== loadToken) return;
@@ -1418,6 +1422,7 @@ async function load(r, play) {
     drawWave();
     if (isEdited()) changed(false); else updateAvg();
   } catch (e) { /* not decodable here; playback may still work */ }
+  if (t === loadToken) busyDone('open');
 }
 player.onerror = () => { if (videoEarly) return; if (current && player.src) setStatus('This file format cannot be played (' + current.ext.toUpperCase() + ').'); };
 player.onplay = () => { ac().resume(); peakHold = null; updatePlayBtn(); tick(); };
@@ -1474,6 +1479,7 @@ async function loadVideo(r, play, t) {
       for (let c = 0; c < nc; c++) { const src = buffer.getChannelData(Math.min(c, buffer.numberOfChannels - 1)); const n = Math.min(src.length, len - at0); if (n > 0 && at0 >= 0) chans[c].set(n < src.length ? src.subarray(0, n) : src, at0); }
       const pct = Math.floor((timestamp - t0) / (end - t0) * 100);
       if (pct >= lastPct + 5) { lastPct = pct; setStatus(`Playing. Reading the sound from the video for editing… ${pct}%`, true); }
+      busySet('video', pct / 100);
     }
     ab = new AudioBuffer({ numberOfChannels: nc, length: len, sampleRate: sr });
     chans.forEach((c, i) => ab.copyToChannel(c, i));
@@ -1485,11 +1491,12 @@ async function loadVideo(r, play, t) {
     try { const at = input && (await input.getAudioTracks())[0]; codec = at ? (at.codec || '') : ''; } catch (_) {}
     const names = { ac3: 'Dolby Digital (AC-3)', eac3: 'Dolby Digital Plus (E-AC-3)', alac: 'Apple Lossless (ALAC)', dts: 'DTS' };
     const what = codec ? names[codec] || codec.toUpperCase() : '';
-    videoEarly = false;
+    videoEarly = false; busyDone('video');
     setStatus(`This video plays, but its sound${what ? ' is in ' + what + ', which' : ''} cannot be opened for fixing here yet${what ? '' : ' (' + (e.message || e) + ')'}.`);
     if (play && player.paused) { ac().resume(); player.play().catch(() => setStatus('This video cannot be played here' + (what ? ': its sound is ' + what : '') + '.')); }
     return;
   }
+  busyDone('video');
   if (t !== loadToken) return;
   videoDoc = { r, ...info };
   document.body.classList.toggle('videomode', info.hasVideo);
@@ -2206,6 +2213,19 @@ function updateTime() {
 }
 // the name a person reads for a file type: MIDI, not MID
 function extLabel(x) { return /^midi?$/i.test(x) ? 'MIDI' : String(x).toUpperCase(); }
+/* ---------- The processing bar: a thin bar on top of the wave while something is being worked out ----------
+   It fills up when the job knows how far it is, and slides back and forth when it cannot know. */
+const busyJobs = new Map();
+function busySet(job, frac) { busyJobs.set(job, frac == null ? null : Math.max(0, Math.min(1, frac))); showBusy(); }
+function busyDone(...jobs) { for (const j of jobs) busyJobs.delete(j); showBusy(); }
+function showBusy() {
+  const el = $('#busy'); if (!el) return;
+  if (!busyJobs.size) { el.className = ''; return; }
+  const vals = [...busyJobs.values()], known = vals.filter(v => v != null);
+  if (known.length) { el.className = 'on'; el.firstChild.style.width = (Math.min(...known) * 100).toFixed(1) + '%'; }
+  else { el.className = 'on ind'; el.firstChild.style.width = ''; }
+  if (ed.rendering && busyJobs.has('edit')) { const f = busyJobs.get('edit'); $('#clip-name').textContent = f == null ? 'Processing…' : `Processing… ${Math.round(f * 100)}%`; }
+}
 function setStatus(msg, ok) { const el = $('#status'); el.textContent = msg; el.title = msg; el.classList.toggle('ok', !!ok); }
 // the same, with bold words or a link (only for text Sonalogue writes itself)
 function setStatusHtml(html, ok) { const el = $('#status'); el.innerHTML = html; el.title = el.textContent; el.classList.toggle('ok', !!ok); }
@@ -2638,7 +2658,7 @@ $('#sprayR').ondblclick = () => { ed.spray = 20; changed(); };
 pitchR.ondblclick = () => setPitch(0);
 gainR.ondblclick = () => { ed.gain = 0; changed(); };
 // Clean presets: one click for the usual problems
-const CLEAN_DEFAULT = { noise: 50, hiss: 60, voice: 50 };
+const CLEAN_DEFAULT = { noise: 50, hiss: 60, voice: 50, room: 50 };
 $('#cleanSel').onchange = e => { ed.clean = e.target.value; if (CLEAN_DEFAULT[ed.clean] && !ed.nr) ed.nr = CLEAN_DEFAULT[ed.clean]; changed(); };
 $('#nrR').oninput = () => { ed.nr = +$('#nrR').value; if (!ed.clean && ed.nr > 0) ed.clean = 'noise'; changed(); };
 $('#maxR').oninput = () => { ed.maxDb = +$('#maxR').value; changed(); };
@@ -2682,7 +2702,7 @@ const fmtS = t => t < 1 ? Math.round(t * 1000) + ' ms' : t.toFixed(1) + ' s';
 async function autoFix() {
   if (!ed.buf || ed.afBusy || ed.specBusy) return;
   const t = loadToken;
-  ed.afBusy = true; $('#autoFix').disabled = true;
+  ed.afBusy = true; $('#autoFix').disabled = true; busySet('af', null);
   stopAll(); clearTimeout(renderTimer);
   resetEdit(false);
   setStatus('Listening to the sound…');
@@ -2773,7 +2793,7 @@ async function autoFix() {
   } catch (e) {
     setStatus('Auto Fix did not work: ' + e.message);
   } finally {
-    ed.afBusy = false; $('#autoFix').disabled = false;
+    ed.afBusy = false; $('#autoFix').disabled = false; busyDone('af');
   }
 }
 // Compare: the original and the edit, from the same moment
@@ -2807,7 +2827,7 @@ const pending = new Map();
 function getWorker() {
   if (!worker) {
     worker = new Worker('edit-worker.js', { type: 'module' });
-    worker.onmessage = e => { const p = pending.get(e.data.id); if (p) { pending.delete(e.data.id); e.data.error ? p.rej(new Error(e.data.error)) : p.res(e.data); } };
+    worker.onmessage = e => { if (e.data.progress != null) { if (pending.has(e.data.id)) busySet('edit', e.data.progress); return; } const p = pending.get(e.data.id); if (p) { pending.delete(e.data.id); e.data.error ? p.rej(new Error(e.data.error)) : p.res(e.data); } };
   }
   return worker;
 }
@@ -2834,12 +2854,12 @@ async function renderEdit(autoPlay, live) {
   let out;
   if (ed.stage && ed.stage.sig === preSig) out = ed.stage.out.map(c => c.slice()); // only the EQ or the level changed: skip the slow part
   else {
-  ed.rendering = true; updateClip();
+  ed.rendering = true; updateClip(); busySet('edit', null);
   let cleanInfo = {};
   try { const res = await processInWorker({ channels, sampleRate: sr, ...settings, profile: ed.noise }); out = res.channels; cleanInfo = res.info || {}; }
-  catch (e) { ed.rendering = false; setStatus('Processing failed: ' + e.message); updateClip(); return; }
+  catch (e) { ed.rendering = false; busyDone('edit'); setStatus('Processing failed: ' + e.message); updateClip(); return; }
   if (t !== loadToken || !ed.buf || preSig !== preSigOf()) return;
-  ed.cleanNote = cleanInfo.humHz ? `hum at ${cleanInfo.humHz} Hz removed (${cleanInfo.notches} overtones)` : cleanInfo.humHz === 0 ? 'no hum found' : '';
+  ed.cleanNote = cleanInfo.t60 ? `the room rings about ${cleanInfo.t60.toFixed(1)} s, its echo is taken down` : cleanInfo.humHz ? `hum at ${cleanInfo.humHz} Hz removed (${cleanInfo.notches} overtones)` : cleanInfo.humHz === 0 ? 'no hum found' : '';
   // place it: room, wall, device or distance
   if (ed.place) {
     try { out = await placeIt(out, sr, ed.place, ed.placeAmt); }
@@ -2885,7 +2905,7 @@ async function renderEdit(autoPlay, live) {
   ed.outBuf = ob;
   ed.name = editName(r);
   ed.path = null;
-  ed.rendering = false;
+  ed.rendering = false; busyDone('edit');
   rwaveCache = null;
   updateClip(); drawResult(); updateAvg();
   if (swapPos >= 0 && swapPos < ob.duration) playEdit(swapPos);
@@ -2927,7 +2947,7 @@ function editName(r) {
   if (ed.tape && ed.speed !== 1) parts.push('tape');
   if (ed.reverse) parts.push('rev');
   if (ed.af) parts.push('fixed');
-  if (ed.clean && !ed.af) parts.push({ noise: 'denoise', hiss: 'dehiss', hum: 'dehum', rumble: 'derumble', voice: 'voice clean' }[ed.clean] || 'clean');
+  if (ed.clean && !ed.af) parts.push({ noise: 'denoise', hiss: 'dehiss', hum: 'dehum', rumble: 'derumble', voice: 'voice clean', room: 'deverb' }[ed.clean] || 'clean');
   if (ed.specOps.length && !ed.af) parts.push(ed.specOps.every(o => o.action === 'declick') ? 'declicked' : 'repaired');
   if (eqActive() && !ed.af) parts.push('eq');
   if (ed.place) parts.push(PLACES[ed.place].label.replace(/\s*\(.*\)/, '').toLowerCase() + (ed.placeAmt < 1 ? ' ' + Math.round(ed.placeAmt * 100) + '%' : ''));

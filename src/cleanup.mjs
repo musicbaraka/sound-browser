@@ -193,6 +193,60 @@ export function removeRumble(x, sr, cutoff = 75) {
 
 /* ---------- The whole cleanup step ---------- */
 // o: { mode: 'hiss' | 'noise' | 'hum' | 'rumble' | 'voice' | 'custom' | 'auto', strength 0..1, profile, hum?, hiss? (auto) }
+// Room echo (dereverb). The tail a room adds dies away at a steady rate. That rate (the room's T60,
+// the time to fall 60 dB) is measured from the sound's own free decays. At each moment, the part of
+// what we hear that is only the tail of what was heard 50 ms earlier is estimated and taken down,
+// frequency by frequency. The direct sound, which is louder than that tail, stays.
+export function estimateT60(chs, sr) {
+  const x = mono(chs), re = new Float64Array(N), im = new Float64Array(N), p = new Float64Array(B);
+  const db = [];
+  for (let s = 0; s + N < x.length; s += H) { framePower(x, s, re, im, p); let e = 0; for (let k = 4; k < B; k++) e += p[k]; db.push(10 * Math.log10(e + 1e-12)); }
+  const fps = sr / H, slopes = [];
+  for (let i = 1; i < db.length - 6; i++) {
+    if (!(db[i] >= db[i - 1] && db[i] > db[i + 1])) continue;          // a peak, then a free decay
+    let j = i; while (j + 1 < db.length && db[j + 1] < db[j] + 0.5) j++;
+    const drop = db[i] - db[j], frames = j - i;
+    if (frames >= 6 && drop >= 12) { const top = db[i] - 5, bottom = db[j] + 3; // the straight middle of the decay
+      let a = i; while (a < j && db[a] > top) a++; let b = j; while (b > a && db[b] < bottom) b--;
+      if (b - a >= 3) slopes.push((db[a] - db[b]) / ((b - a) / fps)); }
+    i = j;
+  }
+  if (slopes.length < 3) return 0.6;
+  slopes.sort((a, b) => a - b);
+  const med = slopes[Math.floor(slopes.length * 0.25)];                  // the slower decays are the room, faster ones are the sound stopping
+  return Math.max(0.2, Math.min(2.0, 60 / med));
+}
+function dereverb(x, sr, strength, t60) {
+  const { win } = tables(), n = x.length, y = new Float32Array(n), norm = new Float32Array(n);
+  const re = new Float64Array(N), im = new Float64Array(N);
+  const Td = Math.max(2, Math.round(0.05 * sr / H));                    // early sound and the first reflections stay
+  const decay = Math.pow(10, -6 * Td * H / (sr * t60));                 // how much of the sound is left Td frames later
+  const beta = 0.6 + 1.6 * strength, floor = Math.pow(10, (-4 - 16 * strength) / 20);
+  const hist = Array.from({ length: Td }, () => new Float64Array(B)), smooth = new Float64Array(B), gPrev = new Float64Array(B).fill(1);
+  let f = 0;
+  for (let s = -N + H; s < n; s += H, f++) {
+    for (let i = 0; i < N; i++) { const j = s + i; re[i] = (j >= 0 && j < n ? x[j] : 0) * win[i]; im[i] = 0; }
+    fft(re, im, false);
+    const old = hist[f % Td];                                           // the sound as it was Td frames ago
+    for (let k = 0; k < B; k++) {
+      const P = re[k] * re[k] + im[k] * im[k];
+      const tail = f >= Td ? decay * old[k] : 0;
+      let g = P > 1e-20 ? 1 - beta * tail / P : 1;
+      g = Math.max(floor, Math.min(1, g));
+      g = 0.35 * gPrev[k] + 0.65 * g;                                   // gentle, so it does not warble
+      gPrev[k] = g;
+      smooth[k] = 0.7 * smooth[k] + 0.3 * P;
+      old[k] = smooth[k];
+      re[k] *= g; im[k] *= g;
+      if (k > 0 && k < N / 2) { re[N - k] *= g; im[N - k] *= g; }
+    }
+    fft(re, im, true);
+    for (let i = 0; i < N; i++) { const j = s + i; if (j >= 0 && j < n) { y[j] += re[i] / N * win[i]; norm[j] += win[i] * win[i]; } }
+  }
+  for (let i = 0; i < n; i++) y[i] = norm[i] > 1e-6 ? y[i] / norm[i] : x[i];
+  return y;
+}
+
 export function cleanup(chs, sr, o) {
   const info = {};
   let out = chs;
@@ -206,6 +260,11 @@ export function cleanup(chs, sr, o) {
     const h = detectHum(out, sr);
     if (h) { let count = 0; out = out.map(c => { const r = removeHum(c, sr, h.f0, h.harmonics); count = r.count; return r.y; }); info.humHz = h.f0; info.notches = count; }
     else info.humHz = 0;
+  }
+  if (o.mode === 'room' && o.strength > 0) {
+    const t60 = estimateT60(out, sr);
+    out = out.map(c => dereverb(c, sr, o.strength, t60));
+    info.t60 = t60;
   }
   if (doNoise && o.strength > 0) {
     const prof = o.profile || (auto ? floorEnvelope(estimateNoise(out)) : estimateNoise(out));
