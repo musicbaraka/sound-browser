@@ -469,6 +469,11 @@ input[type=checkbox]:checked::after{background:var(--on-text)!important}
 #wavehint:empty{display:none}
 .strGroup{display:contents}
 .strGroup.off .strMore,#sprayCtl.off{opacity:.35;pointer-events:none}
+#editPart{display:none}
+body.longmode #editPart,body.partmode #editPart{display:inline-flex}
+body.partmode #editPart{background:var(--panel2)!important;color:var(--text)!important;border:1px solid var(--line)!important}
+/* a long recording is edited one part at a time: the tools wake up once a part is open */
+body.longmode #edit > :not(#editPart),body.longmode #edit .strGroup > *,body.longmode #saveEdit{opacity:.35;pointer-events:none}
 </style>
 </head>
 <body>
@@ -549,6 +554,7 @@ input[type=checkbox]:checked::after{background:var(--on-text)!important}
       <div id="speclabel">Spectrum</div><div id="eqbar"><span id="eqMode" style="display:none"><button data-q="graphic" title="Graphic: 10 fixed bands">Graphic</button><button data-q="param" title="Parametric: 7 points you place anywhere: drag to move, wheel to change the width, double-click to reset, right-click to turn on or off">Param</button></span><button id="eqFlat" title="Set every band back to 0" style="display:none">Flat</button><button id="eqBtn" title="Graphic EQ: drag a band up or down, double-click it to reset. Shortcut Q">EQ</button></div></div>
   </div>
   <div id="edit">
+    <button id="editPart" class="primary" title="Open the selected part of this long recording (up to 30 minutes) with every tool. With nothing selected, the 5 minutes from the playhead open.">Edit this part</button>
     <button id="autoFix" class="primary" title="Listens to the sound and fixes what it finds: clicks, hum, noise, rumble, harsh spots, silence and level. Every change lands on the controls, so you can adjust it. Shortcut A">✦ Auto Fix</button>
     <button id="abBtn" disabled title="Switch between the original and your edit at the same moment. Shortcut O">A/B</button>
     <span class="dcl"><button id="declickBtn" title="Remove clicks and pops: only the few milliseconds of each click are rebuilt, everything else stays exactly as it was. Works on the whole sound, or on your selection. Shortcut K">Declick</button><select id="clickSens" title="How hard it looks for clicks"><option value="light">Light</option><option value="normal" selected>Normal</option><option value="strong">Strong</option></select></span>

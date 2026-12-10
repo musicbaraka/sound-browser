@@ -1,0 +1,27 @@
+const { app } = require('electron'); const fs=require('fs'), path=require('path');
+const [lib,out]=process.argv.slice(-2); app.setPath('userData', path.join(out,'ud')); fs.mkdirSync(app.getPath('userData'),{recursive:true});
+fs.writeFileSync(path.join(app.getPath('userData'),'library.json'), JSON.stringify({folders:[lib],favorites:[],session:{}}));
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+app.on('browser-window-created',(e,win)=>{ win.setSize(1440,900); win.webContents.on('console-message',(ev)=>{const m=String(ev.message||ev); if(/rror|Uncaught/i.test(m)) console.log('[r]',m.slice(0,300));});
+ win.webContents.on('did-finish-load', async()=>{ const js=s=>win.webContents.executeJavaScript(s);
+ try { for(let i=0;i<150 && !(await js('files.length>=1 && !scanState.size'));i++) await wait(200);
+ const r = {}; const t0=Date.now();
+ await js(`select(0, true)`); await wait(2000);
+ r.opened = await js(`({long: !!longDoc, playing: !player.paused, t: +player.currentTime.toFixed(1), btn: getComputedStyle($('#editPart')).display, status: $('#status').textContent.slice(0,160)})`);
+ for(let i=0;i<300 && !(await js('longDoc && longDoc.ready'));i++) await wait(500);
+ r.waveSec = Math.round((Date.now()-t0)/1000);
+ r.peaks = await js(`peaks ? peaks.mx.filter(v=>v>0).length : 0`);
+ await win.webContents.capturePage().then(img=>fs.writeFileSync(path.join(out,'long.png'), img.toPNG()));
+ await js(`ed.selA = 600; ed.selB = 720; drawWave(); $('#editPart').click(); 0`);
+ for(let i=0;i<120 && !(await js('!!(current && current.isPart && ed.buf)'));i++) await wait(250);
+ r.part = await js(`({name: current.name, dur: +ed.buf.duration.toFixed(2), long: !!longDoc, status: $('#status').textContent.slice(0,140)})`);
+ for(let i=0;i<60 && !(await js('!!ed.path'));i++) await wait(250);
+ r.clip = await js(`({path: (ed.path||'').split(/[\\\\/]/).pop()})`);
+ await js(`$('#saveEdit').click(); 0`); await wait(1500);
+ r.saved = await js(`$('#status').textContent`);
+ r.files = fs.readdirSync(lib);
+ await js(`$('#editPart').click(); 0`); await wait(1500);
+ r.back = await js(`({name: current.name, long: !!longDoc, btn: $('#editPart').textContent, peaksAtOnce: !!peaks})`);
+ console.log('RESULT', JSON.stringify(r, null, 1)); } catch(e){ console.log('ERR', e.message); }
+ app.quit(); }); });
+require('../src/main.js');

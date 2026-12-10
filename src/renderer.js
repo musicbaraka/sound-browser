@@ -1261,7 +1261,7 @@ const eqActive = () => ed.eqOn && (ed.eqMode === 'param' ? peqActive(ed.peq) : e
 const eqSetting = () => ed.eqMode === 'param' ? ed.peq : ed.eq;
 const curCoefs = sr => ed.eqMode === 'param' ? peqCoefs(ed.peq, sr) : eqCoefs(ed.eq, sr);
 const paramsChanged = () => ed.specOps.length > 0 || eqActive() || !!ed.place || ed.maxDb > 0 || !!ed.clean || ed.speed !== 1 || ed.stretch !== 1 || ed.semis !== 0 || ed.gain !== 0 || ed.fadeIn > 0 || ed.fadeOut > 0 || ed.reverse || ed.normalize;
-const isEdited = () => !!ed.buf && (cutSel() || paramsChanged());
+const isEdited = () => !!ed.buf && (cutSel() || paramsChanged() || !!(current && current.isPart));
 const srcDur = () => ed.buf ? ed.buf.duration : (player.duration || 0);
 
 function select(i, play) {
@@ -1272,7 +1272,96 @@ function select(i, play) {
   load(current, play);
   saveSession();
 }
+/* ---------- Long recordings: play the whole thing, edit one part at a time ----------
+   Hours of sound do not fit in memory for editing (3 hours of stereo is about 4 GB once opened).
+   So a long recording plays straight from the file, its wave is read in the background, and the part
+   you select (up to 30 minutes) opens with every tool. The part is saved next to the long recording. */
+const LONG_PART_MAX = 30 * 60;
+let longDoc = null;
+function isLong(r) {
+  const m = r.meta || {}, dur = r.dur || m.dur || 0, sr = m.sr || 48000, ch = Math.min(2, m.ch || m.channels || 2);
+  return r.size > 400e6 || dur * sr * ch * 4 > 1.0e9;
+}
+const hms = s => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60; return (h ? h + 'h' + String(m).padStart(2, '0') + 'm' : m + 'm') + String(x).padStart(2, '0') + 's'; };
+async function loadLong(r, key, cached, t) {
+  longDoc = { r, ready: !!cached };
+  document.body.classList.add('longmode');
+  const total = r.dur || (r.meta && r.meta.dur) || player.duration || 0;
+  const say = extra => setStatusHtml(`Long recording${total ? ' (' + fmtDur(total) + ')' : ''}. It plays from the file. Select a part, up to 30 minutes, then click <b>Edit this part</b> to fix it with every tool.${extra || ''}`, true);
+  say();
+  if (cached) return;
+  // the whole wave, read in the background (it is kept, so next time it shows at once)
+  if (/^aiff?$/i.test(r.ext)) { say(' The wave is not drawn for long AIFF files.'); return; }
+  let input = null;
+  try {
+    const M = await mb(); if (t !== loadToken) return;
+    input = new M.Input({ source: rangeSource(M, r), formats: M.ALL_FORMATS });
+    const at = (await input.getAudioTracks())[0]; if (!at) return;
+    const dur = await input.computeDuration(), t0 = await at.getFirstTimestamp(), sr = at.sampleRate;
+    const totalLen = Math.max(1, Math.round((dur - t0) * sr)), step = Math.max(1, Math.floor(totalLen / N_PEAKS));
+    const mn = new Int8Array(N_PEAKS), mx = new Int8Array(N_PEAKS);
+    const lo = new Float32Array(N_PEAKS), hi = new Float32Array(N_PEAKS);
+    let lastPct = -1, lastDraw = performance.now();
+    for await (const { buffer, timestamp } of new M.AudioBufferSink(at).buffers()) {
+      if (t !== loadToken) return;
+      const s0 = Math.round((timestamp - t0) * sr);
+      for (let c = 0; c < buffer.numberOfChannels && c < 2; c++) {
+        const d = buffer.getChannelData(c);
+        for (let i = 0; i < d.length; i++) { const b = Math.min(N_PEAKS - 1, Math.floor((s0 + i) / step)), v = d[i]; if (v < lo[b]) lo[b] = v; else if (v > hi[b]) hi[b] = v; }
+      }
+      const pct = Math.floor((timestamp - t0) / Math.max(1e-6, dur - t0) * 100);
+      if (pct >= lastPct + 2) { lastPct = pct; say(` Drawing the wave… ${pct}%`); }
+      if (performance.now() - lastDraw > 700) {       // the wave grows as it is read
+        lastDraw = performance.now();
+        for (let i = 0; i < N_PEAKS; i++) { mn[i] = Math.max(-127, Math.round(lo[i] * 127)); mx[i] = Math.min(127, Math.round(hi[i] * 127)); }
+        peaks = { mn: mn.slice(), mx: mx.slice() }; waveCache = null; drawWave();
+      }
+    }
+    for (let i = 0; i < N_PEAKS; i++) { mn[i] = Math.max(-127, Math.round(lo[i] * 127)); mx[i] = Math.min(127, Math.round(hi[i] * 127)); }
+    peaks = { mn, mx }; waveCache = null; drawWave(); dbPut(key, peaks);
+    longDoc.ready = true; say();
+  } catch (e) { if (t === loadToken) say(' (The wave could not be drawn for this file, but you can still select and edit parts.)'); }
+}
+// open the selected part of a long recording as its own sound, with every tool
+async function editLongPart() {
+  if (!longDoc) return;
+  const r = longDoc.r, total = srcDur();
+  let a = hasSel() ? ed.selA : player.currentTime || 0, b = hasSel() ? ed.selB : a + 5 * 60;
+  b = Math.min(total || b, b);
+  if (b - a > LONG_PART_MAX) { setStatus(`That part is ${fmtDur(b - a)}. Select 30 minutes or less, then click Edit this part.`); return; }
+  if (b - a < 0.05) { setStatus('Select the part you want to edit first.'); return; }
+  const t = loadToken;
+  try {
+    setStatus(`Opening ${hms(a)} to ${hms(b)}…`, true);
+    const M = await mb();
+    const input = new M.Input({ source: rangeSource(M, r), formats: M.ALL_FORMATS });
+    const at = (await input.getAudioTracks())[0], t0 = await at.getFirstTimestamp(), sr = at.sampleRate, nc = Math.min(2, at.numberOfChannels);
+    const len = Math.max(1, Math.round((b - a) * sr)), chans = Array.from({ length: nc }, () => new Float32Array(len));
+    for await (const { buffer, timestamp } of new M.AudioBufferSink(at).buffers(t0 + a, t0 + b)) {
+      if (t !== loadToken) return;
+      const off = Math.round((timestamp - t0 - a) * sr);
+      for (let c = 0; c < nc; c++) {
+        const d = buffer.getChannelData(Math.min(c, buffer.numberOfChannels - 1));
+        for (let i = 0; i < d.length; i++) { const j = off + i; if (j >= 0 && j < len) chans[c][j] = d[i]; }
+      }
+    }
+    const name = `${baseOf(r.name)} [${hms(a)} to ${hms(b)}].wav`;
+    const p = await sb.writeEdit(name, encodeWav(chans, sr, nc));
+    const f = await sb.openQuick(p); if (!f) throw new Error('the part could not be opened');
+    const part = tempRecord(f); part.origPath = r.path; part.isPart = true; part.partOf = r;
+    sel = -1; current = part; render();
+    await load(part, true);
+    setStatus(`Editing ${hms(a)} to ${hms(b)} of ${r.name}. Save next to original puts it beside the long recording.`, true);
+  } catch (e) { setStatus('Could not open that part: ' + (e.message || e)); }
+}
+function backToLong() {
+  if (!current || !current.partOf) return;
+  const r = current.partOf, i = view.indexOf(r); sel = i; current = r; render(); load(r, false);
+}
+
 async function load(r, play) {
+  longDoc = null; document.body.classList.remove('longmode');
+  document.body.classList.toggle('partmode', !!r.isPart); $('#editPart').textContent = r.isPart ? '← Whole recording' : 'Edit this part';
   const t = ++loadToken;
   stopAll();
   $('#np-name').textContent = r.name;
@@ -1306,7 +1395,7 @@ async function load(r, play) {
   const cached = await dbGet(key);
   if (t !== loadToken) return;
   if (cached) { peaks = cached; drawWave(); }
-  if (r.size > 400e6) { setStatus('This file is too large to edit here.'); return; }
+  if (isLong(r)) return loadLong(r, key, cached, t);
   try {
     const buf = aiffBuf ? aiffBuf.slice(0) : await getBuffer(r);
     if (t !== loadToken) return;
@@ -2109,6 +2198,8 @@ function updateTime() {
 // the name a person reads for a file type: MIDI, not MID
 function extLabel(x) { return /^midi?$/i.test(x) ? 'MIDI' : String(x).toUpperCase(); }
 function setStatus(msg, ok) { const el = $('#status'); el.textContent = msg; el.title = msg; el.classList.toggle('ok', !!ok); }
+// the same, with bold words or a link (only for text Sonalogue writes itself)
+function setStatusHtml(html, ok) { const el = $('#status'); el.innerHTML = html; el.title = el.textContent; el.classList.toggle('ok', !!ok); }
 
 /* ---------- FFT, spectrogram and spectrum analyzer ---------- */
 let viewMode = 'wave', waveHover = null;
@@ -2834,6 +2925,7 @@ function editName(r) {
   if (ed.maxDb > 0 && !ed.af) parts.push('max+' + ed.maxDb + 'dB');
   if (ed.gain) parts.push((ed.gain > 0 ? '+' : '') + ed.gain + 'dB');
   const isCut = cutSel() && (ed.selA > 0.0005 || ed.selB < srcDur() - 0.0005);
+  if (!parts.length && r.isPart && !isCut) return `${base}.wav`;   // a part of a long recording, as it is
   if (!parts.length) parts.push(isCut ? 'cut' : 'edit');
   return `${base} [${parts.join(' ')}].wav`;
 }
@@ -2872,10 +2964,11 @@ function updateClip() {
 }
 $('#clip').addEventListener('dragstart', e => { e.preventDefault(); if (ed.path) sb.startDrag(ed.path); });
 $('#clip').addEventListener('click', () => { if (ed.outBuf) { if (eSrc) stopAll(); else playEdit(); } });
+$('#editPart').onclick = () => current && current.isPart ? backToLong() : editLongPart();
 $('#saveEdit').onclick = async () => {
   if (videoDoc) return saveVideo();
   if (!ed.path || !current) return;
-  const dest = await sb.saveEdit(ed.path, current.path);
+  const dest = await sb.saveEdit(ed.path, current.origPath || current.path);
   if (dest) setStatus('Saved as ' + baseName(dest), true); else setStatus('Could not save next to the original.');
 };
 
@@ -2965,7 +3058,8 @@ function drawWave() {
   } else if (peaks) {
     const mid = H / 2, N = peaks.mn.length, k = mid * 0.92 / 127;
     g.fillStyle = '#4A5262';
-    for (let x = 0; x < W; x++) { const i = Math.floor(x / W * N); g.fillRect(x, mid - peaks.mx[i] * k, 1, Math.max(1, (peaks.mx[i] - peaks.mn[i]) * k)); }
+    const d = srcDur() || 1, z0 = zoom.t1 > zoom.t0 ? zoom.t0 : 0, z1 = zoom.t1 > zoom.t0 ? zoom.t1 : d;   // follows the zoom
+    for (let x = 0; x < W; x++) { const i = Math.min(N - 1, Math.max(0, Math.floor((z0 + x / W * (z1 - z0)) / d * N))); g.fillRect(x, mid - peaks.mx[i] * k, 1, Math.max(1, (peaks.mx[i] - peaks.mn[i]) * k)); }
   } else {
     // no wave yet (a long video is still being read): the line, your selection and the playhead still show
     g.fillStyle = '#1E232D'; g.fillRect(0, H / 2, W, 1);
