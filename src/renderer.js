@@ -1276,18 +1276,22 @@ function select(i, play) {
    Hours of sound do not fit in memory for editing (3 hours of stereo is about 4 GB once opened).
    So a long recording plays straight from the file, its wave is read in the background, and the part
    you select (up to 30 minutes) opens with every tool. The part is saved next to the long recording. */
-const LONG_PART_MAX = 30 * 60;
+// What fits for editing: about 1 GB once opened. That is about 43 minutes of stereo at 48 kHz,
+// 47 at 44.1 kHz, twice that in mono, half at 96 kHz. A part of a long recording can be just as long.
+const EDIT_BYTES = 1.0e9;
 let longDoc = null;
+const editFit = r => { const m = r.meta || {}; return EDIT_BYTES / ((m.sr || 48000) * Math.min(2, m.ch || 2) * 4); };   // seconds
 function isLong(r) {
-  const m = r.meta || {}, dur = r.dur || m.dur || 0, sr = m.sr || 48000, ch = Math.min(2, m.ch || m.channels || 2);
-  return r.size > 400e6 || dur * sr * ch * 4 > 1.0e9;
+  const m = r.meta || {}, dur = r.dur || m.dur || 0;
+  return dur ? dur > editFit(r) || r.size > 1.5e9 : r.size > 400e6;   // length unknown: go by the file size
 }
+const partMax = r => Math.floor(editFit(r) / 60) * 60;
 const hms = s => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60; return (h ? h + 'h' + String(m).padStart(2, '0') + 'm' : m + 'm') + String(x).padStart(2, '0') + 's'; };
 async function loadLong(r, key, cached, t) {
   longDoc = { r, ready: !!cached };
   document.body.classList.add('longmode');
   const total = r.dur || (r.meta && r.meta.dur) || player.duration || 0;
-  const say = extra => setStatusHtml(`Long recording${total ? ' (' + fmtDur(total) + ')' : ''}. It plays from the file. Select a part, up to 30 minutes, then click <b>Edit this part</b> to fix it with every tool.${extra || ''}`, true);
+  const say = extra => setStatusHtml(`Long recording${total ? ' (' + fmtDur(total) + ')' : ''}. It plays from the file. Select a part, up to ${Math.round(partMax(r) / 60)} minutes, then click <b>Edit this part</b> to fix it with every tool.${extra || ''}`, true);
   say();
   if (cached) return;
   // the whole wave, read in the background (it is kept, so next time it shows at once)
@@ -1328,7 +1332,7 @@ async function editLongPart() {
   const r = longDoc.r, total = srcDur();
   let a = hasSel() ? ed.selA : player.currentTime || 0, b = hasSel() ? ed.selB : a + 5 * 60;
   b = Math.min(total || b, b);
-  if (b - a > LONG_PART_MAX) { setStatus(`That part is ${fmtDur(b - a)}. Select 30 minutes or less, then click Edit this part.`); return; }
+  if (b - a > partMax(r)) { setStatus(`That part is ${fmtDur(b - a)}. Select ${Math.round(partMax(r) / 60)} minutes or less, then click Edit this part.`); return; }
   if (b - a < 0.05) { setStatus('Select the part you want to edit first.'); return; }
   const t = loadToken;
   try {
@@ -1395,6 +1399,11 @@ async function load(r, play) {
   const cached = await dbGet(key);
   if (t !== loadToken) return;
   if (cached) { peaks = cached; drawWave(); }
+  // a big file whose length is not read yet: read it first, so the right mode is chosen
+  if (r.size > 400e6 && !(r.dur || (r.meta && r.meta.dur)) && !r.temp) {
+    try { const m = (await sb.meta([{ path: r.path, size: r.size, mtime: r.mtime }]))[r.path]; if (m) { r.meta = Object.assign(r.meta || {}, m); if (r.dur == null) r.dur = m.dur; } } catch (e) {}
+    if (t !== loadToken) return;
+  }
   if (isLong(r)) return loadLong(r, key, cached, t);
   try {
     const buf = aiffBuf ? aiffBuf.slice(0) : await getBuffer(r);
