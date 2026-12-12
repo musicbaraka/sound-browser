@@ -2135,7 +2135,7 @@ function drawPianoRoll(W, H) {
 }
 
 /* Edit preview runs through Web Audio */
-let eSrc = null, eStart = 0;
+let eSrc = null, eStart = 0, eMap = null;
 let eGain = null;
 function playEdit(offset = 0) {
   if (!ed.outBuf) return;
@@ -2150,6 +2150,8 @@ function playEdit(offset = 0) {
   if (offset > 0) { g.gain.setValueAtTime(0, c.currentTime); g.gain.linearRampToValueAtTime(1, c.currentTime + 0.02); }
   s.onended = () => { if (eSrc === s) { eSrc = null; if (!player.isMidi) player.currentTime = 0; updatePlayBtn(); drawWave(); drawResult(); } };
   eSrc = s; eGain = g; eStart = c.currentTime - offset;
+  // remember how this edit maps back to the original, to hand over to it without a jump
+  eMap = { a: cutSel() ? ed.selA : 0, b: cutSel() ? ed.selB : srcDur(), k: effSpeed(), rev: ed.reverse };
   s.start(0, offset);
   if (!offset) peakHold = null;
   updatePlayBtn(); tick();
@@ -2161,6 +2163,17 @@ function stopAll() {
   updatePlayBtn();
 }
 const isPlaying = () => !player.paused || !!eSrc;
+// Everything was set back to neutral while the edit played: carry on with the original from the same moment
+function handBackToOriginal() {
+  if (!eSrc || !eMap) return;
+  const o = editPos(), m = eMap;
+  const t = Math.max(0, Math.min(srcDur() - 0.01, m.rev ? m.b - o * m.k : m.a + o * m.k));
+  const c = ac(), old = eSrc, oldG = eGain, t0 = c.currentTime;
+  eSrc = null;
+  oldG.gain.setValueAtTime(1, t0); oldG.gain.linearRampToValueAtTime(0, t0 + 0.02); try { old.stop(t0 + 0.03); } catch (e) {}
+  player.loop = $('#loop').checked; player.currentTime = t; player.play().catch(() => {});
+  updatePlayBtn(); tick();
+}
 function editPos() { if (!eSrc || !ed.outBuf) return -1; const d = ed.outBuf.duration, t = actx.currentTime - eStart; return eSrc.loop ? t % d : Math.min(t, d); }
 function updatePlayBtn() { $('#play').textContent = isPlaying() ? '■' : '▶'; }
 // a time in the source to the same moment in the edit (-1 if it is not in the edit)
@@ -2853,7 +2866,7 @@ function processInWorker(msg) {
 async function renderEdit(autoPlay, live) {
   const t = loadToken, r = current;
   if (!r || !ed.buf) { ed.out = ed.outBuf = ed.path = null; updateClip(); drawResult(); return; }
-  if (!isEdited()) { ed.out = ed.outBuf = ed.path = null; updateClip(); drawResult(); updateAvg(); prepSelClip(); return; }
+  if (!isEdited()) { handBackToOriginal(); ed.out = ed.outBuf = ed.path = null; updateClip(); drawResult(); updateAvg(); prepSelClip(); return; }
   const sr = ed.buf.sampleRate;
   const a = hasSel() ? Math.floor(ed.selA * sr) : 0;
   const b = hasSel() ? Math.ceil(ed.selB * sr) : ed.buf.length;
