@@ -2553,6 +2553,19 @@ function eqChanged() {
 function toggleEq() {
   if (midiDoc) return; ed.eqOn = !ed.eqOn; syncControls(); drawSpectrum(); saveSession(); if (ed.eqMode === 'param' ? peqActive(ed.peq) : ed.eq.some(g => g)) eqChanged(); }
 $('#eqBtn').onclick = toggleEq;
+// the EQ button in the Tone and space station opens the same EQ, on the spectrum
+$('#eqGo').onclick = () => { toggleEq(); syncStations(); };
+// a station whose controls are changing the sound gets a lit number
+function syncStations() {
+  const live = {
+    clean: !!ed.clean || ed.specOps.length > 0,
+    time: ed.speed !== 1 || ed.semis !== 0 || ed.stretch !== 1 || ed.reverse,
+    tone: eqActive() || !!ed.place,
+    level: ed.gain !== 0 || ed.fadeIn > 0 || ed.fadeOut > 0 || ed.normalize || ed.maxDb > 0,
+  };
+  for (const [k, on] of Object.entries(live)) { const el = $('#st-' + k); if (el) { el.classList.toggle('live', !!on); el.title = on ? 'Changing your sound' : ''; } }
+  $('#eqGo').classList.toggle('on', $('#eqBtn').classList.contains('on'));
+}
 $('#eqFlat').onclick = () => { if (ed.eqMode === 'param') ed.peq = PEQ_DEFAULT(); else ed.eq = EQ_BANDS.map(() => 0); eqChanged(); };
 $('#eqMode').onclick = e => { const b = e.target.closest('button'); if (b) setEqMode(b.dataset.q); };
 const specXY = e => { const r = scv.getBoundingClientRect(); return { x: (e.clientX - r.left) * scv.width / r.width, y: (e.clientY - r.top) * scv.height / r.height }; };
@@ -2619,6 +2632,7 @@ function syncControls() {
   $('#fadeIn').value = ed.fadeIn; $('#fadeOut').value = ed.fadeOut;
   $('#pitchCtl').classList.toggle('off', ed.tape);
   $('#nrR').value = ed.nr; $('#nrN').value = ed.nr; $('#cleanSel').value = ed.clean;
+  syncStations();
   $('#nrCtl').classList.toggle('off', !ed.clean || ed.clean === 'hum' || ed.clean === 'rumble');
   $('#maxR').value = ed.maxDb; $('#maxN').value = ed.maxDb; $('#ceilN').value = ed.ceiling;
   $('#placeSel').value = ed.place; $('#placeR').value = Math.round(ed.placeAmt * 100); $('#placeAmtCtl').classList.toggle('off', !ed.place);

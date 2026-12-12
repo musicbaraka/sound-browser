@@ -480,6 +480,32 @@ body.longmode #edit > :not(#editPart),body.longmode #edit .strGroup > *,body.lon
 #busy i{position:absolute;top:0;bottom:0;left:0;width:0;background:linear-gradient(90deg,#FF8A4C,#C08CFF,#5BE3FF);transition:width .25s ease-out}
 #busy.ind i{width:28%;transition:none;animation:busyslide 1.1s ease-in-out infinite alternate}
 @keyframes busyslide{from{left:-6%}to{left:78%}}
+/* The edit area as four stations, in the order the sound goes through them (set by Paul Baraka, Dec 2026) */
+#edit{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr)) auto;gap:8px!important;align-items:stretch}
+#edit>#editPart{grid-column:1/-1;justify-self:start}
+.station{--c:#8A93A3;background:#0E1218;border:1px solid #1C232E;border-top:3px solid var(--c);border-radius:10px;padding:7px 8px 8px;min-width:0}
+#st-clean{--c:#C08CFF}#st-time{--c:#FF8A4C}#st-tone{--c:#5BE3FF}#st-level{--c:#F5D97D}
+.st-hd{display:flex;align-items:baseline;gap:6px;margin-bottom:6px;white-space:nowrap;overflow:hidden}
+.st-n{width:17px;height:17px;flex:none;border-radius:50%;border:1.5px solid var(--c);color:var(--c);font-size:10px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;align-self:center}
+.station.live .st-n{background:var(--c);color:#0A0C11}
+.station.live{box-shadow:0 0 0 1px color-mix(in srgb,var(--c) 35%,transparent) inset}
+.st-t{font-size:12px;font-weight:600;color:#fff}
+.st-q{font-size:11px;color:#6B7383;overflow:hidden;text-overflow:ellipsis}
+.st-body{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+.st-body .strGroup{display:contents}
+.st-side{display:flex;flex-direction:column;gap:6px;justify-content:center}
+#edit button{padding:3px 12px}
+.station .ctl input[type=range]{width:64px}
+.station .ctl input[type=range]{accent-color:var(--c)}
+#eqGo.on{background:var(--on-bg)!important;color:var(--on-text)!important;border-color:var(--on-bg)!important}
+@media (max-width:1100px){#edit{grid-template-columns:repeat(2,minmax(0,1fr))}.st-side{grid-column:1/-1;flex-direction:row;justify-content:flex-end}}
+/* the spectral tools fix problems too, so they wear the Clean color */
+#spectools{border-color:color-mix(in srgb,#C08CFF 35%,transparent)!important}
+#spectools button:not(:disabled){color:#D9C2FF}
+/* MIDI: the same color logic. Instrument (violet), Tempo and transpose (orange), Effects (blue) */
+#midiPanel .ctl:has(#mpAll),#mpLock{box-shadow:inset 3px 0 0 #C08CFF}
+#midiPanel .ctl:has(#mpTempo),#wheels .wtrans{box-shadow:inset 3px 0 0 #FF8A4C}
+#midiPanel .ctl:has(#mpRev),#midiPanel .ctl:has(#mpCho),#midiPanel .ctl:has(#mpDly),#midiPanel .ctl:has(#mpDlySync),#midiPanel .ctl:has(#mpDlyFb){box-shadow:inset 3px 0 0 #5BE3FF}
 </style>
 </head>
 <body>
@@ -561,24 +587,12 @@ body.longmode #edit > :not(#editPart),body.longmode #edit .strGroup > *,body.lon
   </div>
   <div id="edit">
     <button id="editPart" class="primary" title="Open the selected part of this long recording (up to about 40 minutes in stereo) with every tool. With nothing selected, the 5 minutes from the playhead open.">Edit this part</button>
-    <button id="autoFix" class="primary" title="Listens to the sound and fixes what it finds: clicks, hum, noise, rumble, harsh spots, silence and level. Every change lands on the controls, so you can adjust it. Shortcut A">✦ Auto Fix</button>
-    <button id="abBtn" disabled title="Switch between the original and your edit at the same moment. Shortcut O">A/B</button>
-    <span class="dcl"><button id="declickBtn" title="Remove clicks and pops: only the few milliseconds of each click are rebuilt, everything else stays exactly as it was. Works on the whole sound, or on your selection. Shortcut K">Declick</button><select id="clickSens" title="How hard it looks for clicks"><option value="light">Light</option><option value="normal" selected>Normal</option><option value="strong">Strong</option></select></span>
-    <span class="sep"></span>
-    <label class="ctl" title="Double-click the slider to reset">Speed <input id="speedR" type="range" min="-2" max="2" step="0.01" value="0"><input id="speedN" type="number" min="0.25" max="4" step="0.01" value="1">x</label>
-    <label class="ctl" id="pitchCtl" title="Double-click the slider to reset">Pitch <input id="pitchR" type="range" min="-24" max="24" step="1" value="0"><input id="pitchN" type="number" min="-24" max="24" step="0.1" value="0">st</label>
-    <label class="ctl" title="Tape: slower is lower, faster is higher, like a sampler or tape machine"><input type="checkbox" id="tape"> Tape</label>
-    <span class="strGroup"><label class="ctl" title="Granular stretch: makes the sound longer without changing its pitch, from 1x (off) to 100x. A short hit becomes a long texture or drone. Double-click to turn it off">Stretch <input id="strR" type="range" min="0" max="2" step="0.01" value="0"><input id="strN" type="number" min="1" max="100" step="0.1" value="1">x</label>
-    <label class="ctl strMore" title="Dream: a smooth, endless wash, the more you stretch the dreamier it gets. Grains: small pieces of the sound, more texture and movement"><select id="strStyle"><option value="dream">Dream</option><option value="grains">Grains</option></select></label>
-    <label class="ctl strMore" id="sizeCtl" title="Blur: how long each blended slice is. Short keeps more detail, long melts it into a cloud. Double-click to reset"><span id="sizeLbl">Blur</span> <input id="grainR" type="range" min="20" max="1000" step="5" value="250"><input id="grainN" type="number" min="20" max="1000" step="5" value="250">ms</label>
-    <label class="ctl strMore" id="sprayCtl" title="Spray: how much each grain wanders around the sound. Low is faithful, high is a cloud of texture. Double-click for 20%">Spray <input id="sprayR" type="range" min="0" max="100" step="1" value="20"><input id="sprayN" type="number" min="0" max="100" step="1" value="20">%</label></span>
-    <label class="ctl" title="Double-click the slider to reset">Volume <input id="gainR" type="range" min="-24" max="24" step="0.5" value="0"><input id="gainN" type="number" min="-60" max="24" step="0.5" value="0">dB</label>
-    <label class="ctl">Fade in <input id="fadeIn" type="number" min="0" max="60000" step="10" value="0">ms</label>
-    <label class="ctl">Fade out <input id="fadeOut" type="number" min="0" max="60000" step="10" value="0">ms</label>
-    <label class="ctl"><input type="checkbox" id="reverse"> Reverse</label>
-    <label class="ctl"><input type="checkbox" id="normalize"> Normalize</label>
-    <span class="sep"></span>
-    <label class="ctl" title="One click for the usual problems">Clean <select id="cleanSel">
+    <div class="station" id="st-clean" data-n="1">
+      <div class="st-hd"><span class="st-n">1</span><span class="st-t">Clean</span><span class="st-q">Fix what is wrong</span></div>
+      <div class="st-body">
+      <button id="autoFix" class="primary" title="Listens to the sound and fixes what it finds: clicks, hum, noise, rumble, harsh spots, silence and level. Every change lands on the controls, so you can adjust it. Shortcut A">✦ Auto Fix</button>
+      <span class="dcl"><button id="declickBtn" title="Remove clicks and pops: only the few milliseconds of each click are rebuilt, everything else stays exactly as it was. Works on the whole sound, or on your selection. Shortcut K">Declick</button><select id="clickSens" title="How hard it looks for clicks"><option value="light">Light</option><option value="normal" selected>Normal</option><option value="strong">Strong</option></select></span>
+      <label class="ctl" title="One click for the usual problems">Clean <select id="cleanSel">
       <option value="">Off</option>
       <option value="noise">Reduce background noise</option>
       <option value="hiss">Remove hiss</option>
@@ -587,17 +601,48 @@ body.longmode #edit > :not(#editPart),body.longmode #edit .strGroup > *,body.lon
       <option value="room">Reduce room echo</option>
       <option value="voice">Clean up voice</option>
       <option value="auto">Auto Fix (what it found)</option>
-    </select></label>
-    <label class="ctl" id="nrCtl" title="How strongly noise, hiss or room echo is reduced. Double-click the slider to reset"><input id="nrR" type="range" min="0" max="100" step="1" value="0"><input id="nrN" type="number" min="0" max="100" step="1" value="0">%</label>
-    <button id="learnNoise" disabled title="Select a part with only noise (hiss, hum, room tone), then click here">Learn noise</button>
-    <span class="ctl" id="nrProf" title="Without a learned profile, the noise floor is estimated automatically">auto</span>
-    <span class="sep"></span>
-    <label class="ctl" title="Put the sound in a space: a room, a church, behind a wall, on a telephone, far away">Place <select id="placeSel"></select></label>
-    <label class="ctl" id="placeAmtCtl" title="How strongly the place is applied. Double-click to reset">Amount <input id="placeR" type="range" min="0" max="100" step="1" value="100"></label>
-    <span class="sep"></span>
-    <label class="ctl" title="Makes the sound louder. A look-ahead limiter keeps every peak under the ceiling, without clipping. Double-click the slider to reset">Maximize <input id="maxR" type="range" min="0" max="24" step="0.5" value="0"><input id="maxN" type="number" min="0" max="30" step="0.5" value="0">dB</label>
-    <label class="ctl" title="The highest level the sound may reach">Ceiling <input id="ceilN" type="number" min="-12" max="0" step="0.1" value="-0.3">dB</label>
-    <button id="resetEdit">Reset</button>
+      </select></label>
+      <label class="ctl" id="nrCtl" title="How strongly noise, hiss or room echo is reduced. Double-click the slider to reset">Strength <input id="nrR" type="range" min="0" max="100" step="1" value="0"><input id="nrN" type="number" min="0" max="100" step="1" value="0">%</label>
+      <button id="learnNoise" disabled title="Select a part with only noise (hiss, hum, room tone), then click here">Learn noise</button>
+      <span class="ctl" id="nrProf" title="Without a learned profile, the noise floor is estimated automatically">auto</span>
+      </div>
+    </div>
+    <div class="station" id="st-time" data-n="2">
+      <div class="st-hd"><span class="st-n">2</span><span class="st-t">Time and pitch</span><span class="st-q">Change length or note</span></div>
+      <div class="st-body">
+      <label class="ctl" title="Double-click the slider to reset">Speed <input id="speedR" type="range" min="-2" max="2" step="0.01" value="0"><input id="speedN" type="number" min="0.25" max="4" step="0.01" value="1">x</label>
+      <label class="ctl" id="pitchCtl" title="Double-click the slider to reset">Pitch <input id="pitchR" type="range" min="-24" max="24" step="1" value="0"><input id="pitchN" type="number" min="-24" max="24" step="0.1" value="0">st</label>
+      <label class="ctl" title="Tape: slower is lower, faster is higher, like a sampler or tape machine"><input type="checkbox" id="tape"> Tape</label>
+      <span class="strGroup"><label class="ctl" title="Granular stretch: makes the sound longer without changing its pitch, from 1x (off) to 100x. A short hit becomes a long texture or drone. Double-click to turn it off">Stretch <input id="strR" type="range" min="0" max="2" step="0.01" value="0"><input id="strN" type="number" min="1" max="100" step="0.1" value="1">x</label>
+      <label class="ctl strMore" title="Dream: a smooth, endless wash, the more you stretch the dreamier it gets. Grains: small pieces of the sound, more texture and movement"><select id="strStyle"><option value="dream">Dream</option><option value="grains">Grains</option></select></label>
+      <label class="ctl strMore" id="sizeCtl" title="Blur: how long each blended slice is. Short keeps more detail, long melts it into a cloud. Double-click to reset"><span id="sizeLbl">Blur</span> <input id="grainR" type="range" min="20" max="1000" step="5" value="250"><input id="grainN" type="number" min="20" max="1000" step="5" value="250">ms</label>
+      <label class="ctl strMore" id="sprayCtl" title="Spray: how much each grain wanders around the sound. Low is faithful, high is a cloud of texture. Double-click for 20%">Spray <input id="sprayR" type="range" min="0" max="100" step="1" value="20"><input id="sprayN" type="number" min="0" max="100" step="1" value="20">%</label></span>
+      <label class="ctl"><input type="checkbox" id="reverse"> Reverse</label>
+      </div>
+    </div>
+    <div class="station" id="st-tone" data-n="3">
+      <div class="st-hd"><span class="st-n">3</span><span class="st-t">Tone and space</span><span class="st-q">Color and room</span></div>
+      <div class="st-body">
+      <button id="eqGo" title="Shape the tone with the EQ on the spectrum: Param for precise bands, Graphic for broad strokes. Shortcut E">EQ</button>
+      <label class="ctl" title="Put the sound in a space: a room, a church, behind a wall, on a telephone, far away">Place <select id="placeSel"></select></label>
+      <label class="ctl" id="placeAmtCtl" title="How strongly the place is applied. Double-click to reset">Amount <input id="placeR" type="range" min="0" max="100" step="1" value="100"></label>
+      </div>
+    </div>
+    <div class="station" id="st-level" data-n="4">
+      <div class="st-hd"><span class="st-n">4</span><span class="st-t">Level</span><span class="st-q">How loud, how it starts and ends</span></div>
+      <div class="st-body">
+      <label class="ctl" title="Double-click the slider to reset">Volume <input id="gainR" type="range" min="-24" max="24" step="0.5" value="0"><input id="gainN" type="number" min="-60" max="24" step="0.5" value="0">dB</label>
+      <label class="ctl">Fade in <input id="fadeIn" type="number" min="0" max="60000" step="10" value="0">ms</label>
+      <label class="ctl">Fade out <input id="fadeOut" type="number" min="0" max="60000" step="10" value="0">ms</label>
+      <label class="ctl"><input type="checkbox" id="normalize"> Normalize</label>
+      <label class="ctl" title="Makes the sound louder. A look-ahead limiter keeps every peak under the ceiling, without clipping. Double-click the slider to reset">Maximize <input id="maxR" type="range" min="0" max="24" step="0.5" value="0"><input id="maxN" type="number" min="0" max="30" step="0.5" value="0">dB</label>
+      <label class="ctl" title="The highest level the sound may reach">Ceiling <input id="ceilN" type="number" min="-12" max="0" step="0.1" value="-0.3">dB</label>
+      </div>
+    </div>
+    <div class="st-side">
+      <button id="abBtn" disabled title="Switch between the original and your edit at the same moment. Shortcut O">A/B</button>
+      <button id="resetEdit">Reset</button>
+    </div>
   </div>
   <div id="midiPanel">
     <div class="mp-head">
