@@ -97,3 +97,54 @@ async function placeIt(chs, sr, key, amount) {
   }
   return res;
 }
+
+/* Reverb, chorus and delay for any sound (the same three the MIDI synth has), rendered offline.
+   Order: chorus, then delay, then reverb, like on a mixing desk. The tails of the echoes and the
+   reverb are kept after the end of the sound. Amounts are 0 to 100. */
+const FX_HALL = { decay: 2.2, pre: 0.02, bright: 8500, dark: 2600, early: 8 };
+async function fxIt(chs, sr, fx) {
+  const rev = (fx.rev || 0) / 100, cho = (fx.cho || 0) / 100, dmix = (fx.dly && fx.dly.mix || 0) / 100;
+  if (rev <= 0 && cho <= 0 && dmix <= 0) return chs;
+  const dsec = dmix > 0 ? Math.max(0.01, Math.min(2, fx.dly.sec)) : 0, dfb = dmix > 0 ? Math.min(0.9, (fx.dly.fb || 0) / 100) : 0;
+  const echoTail = dmix > 0 ? Math.min(10, dsec * (dfb > 0.01 ? Math.log(0.001) / Math.log(dfb) : 1) + dsec) : 0;
+  const tail = (rev > 0 ? FX_HALL.pre + FX_HALL.decay * 1.15 : 0) + echoTail + 0.05;
+  const n = chs[0].length, total = n + Math.ceil(tail * sr);
+  const ctx = new OfflineAudioContext(2, total, sr);
+  const src = ctx.createBuffer(chs.length, n, sr); chs.forEach((c, i) => src.copyToChannel(c, i));
+  const node = ctx.createBufferSource(); node.buffer = src;
+  let head = node;
+  if (cho > 0) {                       // two slowly moving short delays, one per side: width and shimmer
+    const sum = ctx.createGain(), split = ctx.createChannelSplitter(2), merge = ctx.createChannelMerger(2), wet = ctx.createGain();
+    wet.gain.value = cho * 0.8; head.connect(sum);
+    head.connect(split);
+    [[0, 0.016, 0.83], [1, 0.022, 1.13]].forEach(([side, base, rate]) => {
+      const d = ctx.createDelay(0.1), lfo = ctx.createOscillator(), depth = ctx.createGain();
+      d.delayTime.value = base; lfo.frequency.value = rate; depth.gain.value = 0.0035;
+      lfo.connect(depth); depth.connect(d.delayTime); lfo.start();
+      split.connect(d, chs.length > 1 ? side : 0); d.connect(merge, 0, side);
+    });
+    merge.connect(wet); wet.connect(sum); head = sum;
+  }
+  if (dmix > 0) {                      // echoes, each a little darker, like a tape delay
+    const sum = ctx.createGain(), dl = ctx.createDelay(4), fb = ctx.createGain(), wet = ctx.createGain(), lp = ctx.createBiquadFilter(), hp = ctx.createBiquadFilter();
+    lp.type = 'lowpass'; lp.frequency.value = 5500; hp.type = 'highpass'; hp.frequency.value = 120;
+    dl.delayTime.value = dsec; fb.gain.value = dfb; wet.gain.value = dmix;
+    head.connect(sum); head.connect(dl); dl.connect(lp); lp.connect(hp); hp.connect(fb); fb.connect(dl); hp.connect(wet); wet.connect(sum);
+    head = sum;
+  }
+  const out = ctx.createGain(); out.connect(ctx.destination);
+  head.connect(out);
+  if (rev > 0) {                       // a warm hall
+    const conv = ctx.createConvolver(); conv.normalize = true; conv.buffer = makeIR(ctx, sr, FX_HALL);
+    const wet = ctx.createGain(); wet.gain.value = rev * 1.1;
+    head.connect(conv); conv.connect(wet); wet.connect(out);
+  }
+  node.start();
+  const r = await ctx.startRendering();
+  const res = [r.getChannelData(0).slice(), r.getChannelData(1).slice()];
+  let pk = 0; for (const c of res) for (let i = 0; i < total; i++) { const v = Math.abs(c[i]); if (v > pk) pk = v; }
+  if (pk > 0.97) { const k = 0.97 / pk; for (const c of res) for (let i = 0; i < total; i++) c[i] *= k; }   // never clip
+  // drop the silent end of the tail
+  let end = total; while (end > n && Math.abs(res[0][end - 1]) < 1e-4 && Math.abs(res[1][end - 1]) < 1e-4) end--;
+  return end < total ? res.map(c => c.slice(0, end + Math.round(0.02 * sr) > total ? total : end + Math.round(0.02 * sr))) : res;
+}

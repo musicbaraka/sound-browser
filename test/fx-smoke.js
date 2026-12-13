@@ -1,0 +1,21 @@
+const { app } = require('electron'); const fs=require('fs'), path=require('path');
+const [lib,out]=process.argv.slice(-2); app.setPath('userData', path.join(out,'ud')); fs.mkdirSync(app.getPath('userData'),{recursive:true});
+fs.writeFileSync(path.join(app.getPath('userData'),'library.json'), JSON.stringify({folders:[lib],favorites:[],session:{}}));
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+app.on('browser-window-created',(e,win)=>{ win.setSize(1600,900); win.webContents.on('console-message',(ev)=>{const m=String(ev.message||ev); if(/rror|Uncaught/i.test(m)) console.log('[r]',m.slice(0,300));});
+ win.webContents.on('did-finish-load', async()=>{ const js=s=>win.webContents.executeJavaScript(s);
+ try { for(let i=0;i<100 && !(await js('files.length>=3 && !scanState.size'));i++) await wait(200);
+ const r = {};
+ await js(`select(view.findIndex(r=>r.name==='Hits.wav'), false)`); for(let i=0;i<40 && !(await js('!!ed.buf'));i++) await wait(100);
+ const set = (id, v) => js(`(()=>{const el=$('${id}'); el.value=${JSON.stringify(v)}; el.dispatchEvent(new Event(el.tagName==='SELECT'?'change':'input'));})(); 0`);
+ await set('#mpRev', 40); await set('#mpCho', 30); await set('#mpDly', 50); await set('#mpDlySync', '1/4');
+ for(let i=0;i<60 && (await js('!ed.outBuf || ed.rendering'));i++) await wait(200); await wait(800);
+ r.sound = await js(`({inLen: +ed.buf.duration.toFixed(2), outLen: +(ed.out[0].length/ed.buf.sampleRate).toFixed(2), name: $('#clip-name').textContent, live: [...document.querySelectorAll('.station.live')].map(e=>e.id).join(','), ms: $('#mpDlyMs').value, midiRev})`);
+ await win.webContents.capturePage().then(img=>fs.writeFileSync(path.join(out,'fx.png'), img.toPNG()));
+ await js(`select(view.findIndex(r=>r.name==='Prog.mid'), false)`); for(let i=0;i<40 && !(await js('!!midiDoc'));i++) await wait(150); await wait(500);
+ r.midiShows = await js(`({rev: $('#mpRev').value, dly: $('#mpDly').value, midiOn: midiOn()})`);
+ await set('#mpRev', 25);
+ r.midiSet = await js(`({midiRev, edRev: ed.fxRev})`);
+ console.log('RESULT', JSON.stringify(r, null, 1)); } catch(e){ console.log('ERR', e.message); }
+ app.quit(); }); });
+require('../src/main.js');

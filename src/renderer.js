@@ -1250,7 +1250,7 @@ async function getBuffer(r) {
 }
 
 /* Editor state. Times are in seconds of the original sound. */
-const ed = { buf: null, selA: 0, selB: 0, speed: 1, semis: 0, stretch: 1, strStyle: 'dream', grain: 120, blur: 250, spray: 20, tape: false, gain: 0, fadeIn: 0, fadeOut: 0, reverse: false, normalize: false, nr: 0, noise: null, noiseId: 0, clean: '', cleanAuto: null, af: false, afBusy: false, afReport: '', cleanNote: '', maxDb: 0, ceiling: -0.3, limitDb: 0, place: '', placeAmt: 1, eq: EQ_BANDS.map(() => 0), eqOn: false, eqMode: 'graphic', peq: PEQ_DEFAULT(), stage: null,
+const ed = { buf: null, selA: 0, selB: 0, fxRev: 0, fxCho: 0, fxDly: { mix: 0, fb: 35, ms: 350, sync: '1/8d' }, speed: 1, semis: 0, stretch: 1, strStyle: 'dream', grain: 120, blur: 250, spray: 20, tape: false, gain: 0, fadeIn: 0, fadeOut: 0, reverse: false, normalize: false, nr: 0, noise: null, noiseId: 0, clean: '', cleanAuto: null, af: false, afBusy: false, afReport: '', cleanNote: '', maxDb: 0, ceiling: -0.3, limitDb: 0, place: '', placeAmt: 1, eq: EQ_BANDS.map(() => 0), eqOn: false, eqMode: 'graphic', peq: PEQ_DEFAULT(), stage: null,
   orig: null, specOps: [], specUndo: [], specSel: [], specVer: 0, tool: '', brushPx: 14, specAct: 'heal', specDb: 12, previewAt: -1,
   out: null, outBuf: null, outPeak: 0, path: null, name: '', rendering: false };
 const zoom = { t0: 0, t1: 0 };
@@ -1260,7 +1260,7 @@ const cutSel = () => !videoDoc && hasSel();
 const eqActive = () => ed.eqOn && (ed.eqMode === 'param' ? peqActive(ed.peq) : ed.eq.some(g => g));
 const eqSetting = () => ed.eqMode === 'param' ? ed.peq : ed.eq;
 const curCoefs = sr => ed.eqMode === 'param' ? peqCoefs(ed.peq, sr) : eqCoefs(ed.eq, sr);
-const paramsChanged = () => ed.specOps.length > 0 || eqActive() || !!ed.place || ed.maxDb > 0 || !!ed.clean || ed.speed !== 1 || ed.stretch !== 1 || ed.semis !== 0 || ed.gain !== 0 || ed.fadeIn > 0 || ed.fadeOut > 0 || ed.reverse || ed.normalize;
+const paramsChanged = () => ed.specOps.length > 0 || eqActive() || !!ed.place || fxOn() || ed.maxDb > 0 || !!ed.clean || ed.speed !== 1 || ed.stretch !== 1 || ed.semis !== 0 || ed.gain !== 0 || ed.fadeIn > 0 || ed.fadeOut > 0 || ed.reverse || ed.normalize;
 const isEdited = () => !!ed.buf && (cutSel() || paramsChanged() || !!(current && current.isPart));
 const srcDur = () => ed.buf ? ed.buf.duration : (player.duration || 0);
 
@@ -1933,7 +1933,7 @@ $('#mpTempo').ondblclick = () => setMidiRate(1);
 $('#mpBpm').onchange = e => setMidiRate((+e.target.value || midiBaseBpm()) / midiBaseBpm());
 // reverb and chorus amounts for the MIDI synth (the file's own sends still decide which parts get how much)
 function applyMidiFx(s = midiEng && midiEng.synth) {
-  $('#mpRev').value = $('#mpRevN').value = midiRev; $('#mpCho').value = $('#mpChoN').value = midiCho;
+  syncFxUi();
   if (!s) return;
   // most MIDI files send nothing to the effects, so the slider sets each part's send (and, near the top, a little extra level)
   s.setSystemParameter('reverbGain', 1 + Math.max(0, midiRev - 70) / 30);
@@ -1947,16 +1947,31 @@ function applyMidiFx(s = midiEng && midiEng.synth) {
     }
   }
 }
-for (const [r, n, set] of [['#mpRev', '#mpRevN', v => { midiRev = v; }], ['#mpCho', '#mpChoN', v => { midiCho = v; }]]) {
-  const on = e => { const v = clamp(Math.round(+e.target.value || 0), 0, 100); set(v); applyMidiFx(); saveSession(); };
+/* Reverb, Chorus and Delay live in Tone and space. With a MIDI file open they drive the synth;
+   with a sound open they are effects in your edit (place.js fxIt). */
+const midiOn = () => !!player.isMidi && !!midiDoc;
+const fxOn = () => ed.fxRev > 0 || ed.fxCho > 0 || ed.fxDly.mix > 0;
+for (const [r, n, set] of [['#mpRev', '#mpRevN', v => { if (midiOn()) midiRev = v; else ed.fxRev = v; }], ['#mpCho', '#mpChoN', v => { if (midiOn()) midiCho = v; else ed.fxCho = v; }]]) {
+  const apply = v => { set(v); if (midiOn()) { applyMidiFx(); saveSession(); } else changed(); };
+  const on = e => apply(clamp(Math.round(+e.target.value || 0), 0, 100));
   $(r).oninput = on; $(n).onchange = on;
-  $(r).ondblclick = () => { set(0); applyMidiFx(); saveSession(); };
+  $(r).ondblclick = () => apply(0);
+}
+function syncFxUi() {
+  const m = midiOn();
+  $('#mpRev').value = $('#mpRevN').value = m ? midiRev : ed.fxRev;
+  $('#mpCho').value = $('#mpChoN').value = m ? midiCho : ed.fxCho;
+  syncDelayUi();
 }
 /* ---------- Delay: echoes after the synth, in time with the song or in milliseconds ---------- */
 const dly = { mix: 0, fb: 35, ms: 350, sync: '1/8d' };
 const DLY_BEATS = { '1/4': 1, '1/8': 0.5, '1/8d': 0.75, '1/16': 0.25, '1/4t': 2 / 3, '1/2': 2 };
 let midiDelay = null;
 const delaySec = () => dly.sync in DLY_BEATS ? DLY_BEATS[dly.sync] * 60 / (midiBaseBpm() * midiRate) : clamp(dly.ms, 10, 2000) / 1000;
+// for a sound: in time with its BPM when known (120 otherwise), and with your Speed
+const soundBpm = () => (current && current.bpm) || 120;
+const fxDelaySec = () => ed.fxDly.sync in DLY_BEATS ? DLY_BEATS[ed.fxDly.sync] * 60 / (soundBpm() * ed.speed) : clamp(ed.fxDly.ms, 10, 2000) / 1000;
+const dlyNow = () => midiOn() ? dly : ed.fxDly, dlySecNow = () => midiOn() ? delaySec() : fxDelaySec();
 function makeDelay(ctx) {
   const input = ctx.createGain(), output = ctx.createGain(), dl = ctx.createDelay(4), fb = ctx.createGain(), wet = ctx.createGain(), tone = ctx.createBiquadFilter(), hp = ctx.createBiquadFilter();
   // each echo a little darker and lighter in the lows, like a tape or analog delay, so repeats sit behind the notes
@@ -1970,17 +1985,21 @@ function makeDelay(ctx) {
   return { input, output, set };
 }
 function syncDelayUi() {
-  $('#mpDly').value = $('#mpDlyN').value = dly.mix; $('#mpDlyFb').value = $('#mpDlyFbN').value = dly.fb;
-  $('#mpDlySync').value = dly.sync in DLY_BEATS ? dly.sync : 'ms';
-  $('#mpDlyMs').value = Math.round(delaySec() * 1000);
-  $('#mpDlyMs').title = dly.sync in DLY_BEATS ? `${Math.round(delaySec() * 1000)} ms at ${Math.round(midiBaseBpm() * midiRate)} BPM. Type a number to set the time yourself.` : 'Time between echoes, in milliseconds';
+  const d = dlyNow(), sec = dlySecNow(), bpm = midiOn() ? Math.round(midiBaseBpm() * midiRate) : Math.round(soundBpm() * ed.speed);
+  $('#mpDly').value = $('#mpDlyN').value = d.mix; $('#mpDlyFb').value = $('#mpDlyFbN').value = d.fb;
+  $('#mpDlySync').value = d.sync in DLY_BEATS ? d.sync : 'ms';
+  $('#mpDlyMs').value = Math.round(sec * 1000);
+  $('#mpDlyMs').title = d.sync in DLY_BEATS ? `${Math.round(sec * 1000)} ms at ${bpm} BPM${!midiOn() && !(current && current.bpm) ? ' (this sound has no known BPM, so 120 is used)' : ''}. Type a number to set the time yourself.` : 'Time between echoes, in milliseconds';
 }
-const setDelay = o => { Object.assign(dly, o); syncDelayUi(); if (midiDelay) midiDelay.set(); saveSession(); };
+const setDelay = o => {
+  if (midiOn()) { Object.assign(dly, o); syncDelayUi(); if (midiDelay) midiDelay.set(); saveSession(); }
+  else { ed.fxDly = { ...ed.fxDly, ...o }; syncDelayUi(); changed(); }
+};
 $('#mpDly').oninput = $('#mpDlyN').onchange = e => setDelay({ mix: clamp(Math.round(+e.target.value || 0), 0, 100) });
 $('#mpDly').ondblclick = () => setDelay({ mix: 0 });
 $('#mpDlyFb').oninput = $('#mpDlyFbN').onchange = e => setDelay({ fb: clamp(Math.round(+e.target.value || 0), 0, 90) });
 $('#mpDlyFb').ondblclick = () => setDelay({ fb: 35 });
-$('#mpDlySync').onchange = e => setDelay(e.target.value === 'ms' ? { sync: 'ms', ms: Math.round(delaySec() * 1000) } : { sync: e.target.value });
+$('#mpDlySync').onchange = e => setDelay(e.target.value === 'ms' ? { sync: 'ms', ms: Math.round(dlySecNow() * 1000) } : { sync: e.target.value });
 $('#mpDlyMs').onchange = e => setDelay({ sync: 'ms', ms: clamp(Math.round(+e.target.value || 350), 10, 2000) });
 syncDelayUi();
 
@@ -2135,7 +2154,7 @@ function drawPianoRoll(W, H) {
 }
 
 /* Edit preview runs through Web Audio */
-let eSrc = null, eStart = 0, eMap = null;
+let eSrc = null, eStart = 0, eMap = null, fxSeq = 0;
 let eGain = null;
 function playEdit(offset = 0) {
   if (!ed.outBuf) return;
@@ -2573,7 +2592,7 @@ function syncStations() {
   const live = {
     clean: !!ed.clean || ed.specOps.length > 0,
     time: ed.speed !== 1 || ed.semis !== 0 || ed.stretch !== 1 || ed.reverse,
-    tone: eqActive() || !!ed.place,
+    tone: eqActive() || !!ed.place || fxOn(),
     level: ed.gain !== 0 || ed.fadeIn > 0 || ed.fadeOut > 0 || ed.normalize || ed.maxDb > 0,
   };
   for (const [k, on] of Object.entries(live)) { const el = $('#st-' + k); if (el) { el.classList.toggle('live', !!on); el.title = on ? 'Changing your sound' : ''; } }
@@ -2645,7 +2664,7 @@ function syncControls() {
   $('#fadeIn').value = ed.fadeIn; $('#fadeOut').value = ed.fadeOut;
   $('#pitchCtl').classList.toggle('off', ed.tape);
   $('#nrR').value = ed.nr; $('#nrN').value = ed.nr; $('#cleanSel').value = ed.clean;
-  syncStations();
+  syncStations(); syncFxUi();
   $('#nrCtl').classList.toggle('off', !ed.clean || ed.clean === 'hum' || ed.clean === 'rumble');
   $('#maxR').value = ed.maxDb; $('#maxN').value = ed.maxDb; $('#ceilN').value = ed.ceiling;
   $('#placeSel').value = ed.place; $('#placeR').value = Math.round(ed.placeAmt * 100); $('#placeAmtCtl').classList.toggle('off', !ed.place);
@@ -2715,7 +2734,7 @@ $('#learnNoise').onclick = async () => {
 };
 $('#resetEdit').onclick = () => { resetEdit(true); };
 function resetEdit(rerender) {
-  Object.assign(ed, { selA: 0, selB: 0, speed: 1, stretch: 1, semis: 0, tape: ed.tape, gain: 0, fadeIn: 0, fadeOut: 0, reverse: false, normalize: false, nr: 0, noise: null, clean: '', cleanAuto: null, af: false, afReport: '', declicked: null, cleanNote: '', maxDb: 0, place: '', placeAmt: 1, eq: EQ_BANDS.map(() => 0), peq: PEQ_DEFAULT() });
+  Object.assign(ed, { selA: 0, selB: 0, fxRev: 0, fxCho: 0, fxDly: { mix: 0, fb: 35, ms: 350, sync: '1/8d' }, speed: 1, stretch: 1, semis: 0, tape: ed.tape, gain: 0, fadeIn: 0, fadeOut: 0, reverse: false, normalize: false, nr: 0, noise: null, clean: '', cleanAuto: null, af: false, afReport: '', declicked: null, cleanNote: '', maxDb: 0, place: '', placeAmt: 1, eq: EQ_BANDS.map(() => 0), peq: PEQ_DEFAULT() });
   if (ed.tape) ed.semis = 0;
   // spectral fixes go too: back to the sound as it was loaded
   if (ed.specOps.length && ed.orig) { ed.buf = ed.orig; waveCache = null; }
@@ -2897,6 +2916,15 @@ async function renderEdit(autoPlay, live) {
   }
   // graphic EQ
   if (eqActive()) applyCoefs(out, curCoefs(sr));
+  // reverb, chorus, delay (tails kept after the end)
+  if (fxOn()) {
+    const seq = ++fxSeq;
+    const n0 = out[0].length;
+    try { out = await fxIt(out, sr, { rev: ed.fxRev, cho: ed.fxCho, dly: { mix: ed.fxDly.mix, fb: ed.fxDly.fb, sec: fxDelaySec() } }); }
+    catch (e) { setStatus('Could not add the effects: ' + e.message); }
+    if (videoDoc) out = out.map(c => c.length > n0 ? c.slice(0, n0) : c);   // a video keeps its length
+    if (seq !== fxSeq || t !== loadToken || !ed.buf || preSig !== preSigOf()) return;
+  }
   // volume, normalize, fades
   const len = out[0].length;
   let peak = 0;
@@ -2977,6 +3005,9 @@ function editName(r) {
   if (ed.clean && !ed.af) parts.push({ noise: 'denoise', hiss: 'dehiss', hum: 'dehum', rumble: 'derumble', voice: 'voice clean', room: 'deverb' }[ed.clean] || 'clean');
   if (ed.specOps.length && !ed.af) parts.push(ed.specOps.every(o => o.action === 'declick') ? 'declicked' : 'repaired');
   if (eqActive() && !ed.af) parts.push('eq');
+  if (ed.fxRev > 0) parts.push('reverb ' + ed.fxRev + '%');
+  if (ed.fxCho > 0) parts.push('chorus');
+  if (ed.fxDly.mix > 0) parts.push('delay');
   if (ed.place) parts.push(PLACES[ed.place].label.replace(/\s*\(.*\)/, '').toLowerCase() + (ed.placeAmt < 1 ? ' ' + Math.round(ed.placeAmt * 100) + '%' : ''));
   if (ed.maxDb > 0 && !ed.af) parts.push('max+' + ed.maxDb + 'dB');
   if (ed.gain) parts.push((ed.gain > 0 ? '+' : '') + ed.gain + 'dB');
