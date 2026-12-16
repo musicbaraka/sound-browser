@@ -1,6 +1,6 @@
 {
   "name": "sound-browser",
-  "version": "0.32.0",
+  "version": "0.32.1",
   "description": "Sonalogue by Elyxium Corporation Labs",
   "main": "src/main.js",
   "scripts": {
@@ -59,7 +59,7 @@
       {
         "provider": "github",
         "owner": "musicbaraka",
-        "repo": "sound-browser",
+        "repo": "sonalogue-updates",
         "releaseType": "release"
       }
     ],
