@@ -1,9 +1,21 @@
 name: Build and release
 
 # Runs on every push to main. If package.json has a version that has not been
-# released yet, it builds the Windows installer and publishes it as a GitHub
-# Release, then adds the Mac versions (Apple Silicon and Intel) to it.
-# Installed apps then update themselves.
+# released yet, it builds the Windows installer, then adds the Mac versions
+# (Apple Silicon and Intel). Installed apps then update themselves.
+#
+# Where releases go:
+# - musicbaraka/sonalogue-updates (public): installers and release notes only.
+#   Apps from 0.32.1 on check this repo for updates.
+# - musicbaraka/sound-browser (this repo): the same installers, published here
+#   too so copies older than 0.32.1 still find the update. Keep doing both
+#   until every copy is on 0.32.1 or later. Only then can this repo go private.
+#
+# Each release goes to sonalogue-updates FIRST, so an old copy never installs a
+# version that points at an empty updates repo.
+#
+# Needs the secret UPDATES_TOKEN: a key that can write to sonalogue-updates
+# only. If it is missing or wrong, the run stops before publishing anything.
 on:
   push:
     branches: [main]
@@ -11,6 +23,9 @@ on:
 
 permissions:
   contents: write
+
+env:
+  UPDATES_REPO: musicbaraka/sonalogue-updates
 
 jobs:
   release:
@@ -35,6 +50,20 @@ jobs:
             echo "exists=false" >> "$GITHUB_OUTPUT"; echo "Releasing v$V."
           fi
 
+      - name: Check the key for the public updates repo
+        if: steps.v.outputs.exists == 'false'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.UPDATES_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::The secret UPDATES_TOKEN is missing. Nothing was published."; exit 1
+          fi
+          if ! gh api "repos/$UPDATES_REPO" --jq '.permissions.push' | grep -q true; then
+            echo "::error::UPDATES_TOKEN cannot write to $UPDATES_REPO. Nothing was published."; exit 1
+          fi
+          echo "Key works for $UPDATES_REPO."
+
       - uses: actions/setup-node@v5
         if: steps.v.outputs.exists == 'false'
         with:
@@ -53,7 +82,26 @@ jobs:
         if: steps.v.outputs.exists == 'false'
         run: npx electron-builder --win --x64 --publish never
 
-      - name: Publish release
+      - name: Check the build points at the public updates repo
+        if: steps.v.outputs.exists == 'false'
+        shell: bash
+        run: |
+          cat dist/win-unpacked/resources/app-update.yml
+          grep -q "repo: sonalogue-updates" dist/win-unpacked/resources/app-update.yml \
+            || { echo "::error::This build would not look for updates in sonalogue-updates."; exit 1; }
+
+      - name: Publish to the public updates repo (first)
+        if: steps.v.outputs.exists == 'false'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.UPDATES_TOKEN }}
+        run: |
+          V=${{ steps.v.outputs.version }}
+          gh release create "v$V" --repo "$UPDATES_REPO" \
+            --title "Sonalogue $V" --notes "Sonalogue $V. Installed copies update themselves." \
+            "dist/Sonalogue-Setup-$V.exe" "dist/Sonalogue-Setup-$V.exe.blockmap" dist/latest.yml
+
+      - name: Publish here too, for copies older than 0.32.1
         if: steps.v.outputs.exists == 'false'
         shell: bash
         env:
@@ -82,10 +130,20 @@ jobs:
         run: |
           codesign --verify --deep --strict "dist/mac-arm64/Sonalogue.app" && echo "arm64 signature valid"
           codesign --verify --deep --strict "dist/mac/Sonalogue.app" && echo "x64 signature valid"
+          grep -q "repo: sonalogue-updates" "dist/mac-arm64/Sonalogue.app/Contents/Resources/app-update.yml" \
+            || { echo "::error::This Mac build would not look for updates in sonalogue-updates."; exit 1; }
           ("dist/mac-arm64/Sonalogue.app/Contents/MacOS/Sonalogue" > run.log 2>&1 &) ; sleep 12
           pgrep -f "Sonalogue.app/Contents/MacOS/Sonalogue" >/dev/null && echo "app runs" || { cat run.log; exit 1; }
           pkill -f "Sonalogue.app" || true
-      - name: Add Mac versions to the release
+      - name: Add Mac versions to the public updates repo (first)
+        env:
+          GH_TOKEN: ${{ secrets.UPDATES_TOKEN }}
+        run: |
+          V=${{ needs.release.outputs.version }}
+          gh release upload "v$V" --repo "$UPDATES_REPO" --clobber \
+            dist/Sonalogue-$V-mac-arm64.dmg dist/Sonalogue-$V-mac-x64.dmg \
+            dist/Sonalogue-$V-mac-arm64.zip dist/Sonalogue-$V-mac-x64.zip dist/latest-mac.yml
+      - name: Add Mac versions here too
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

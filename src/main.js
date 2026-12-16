@@ -420,7 +420,7 @@ async function parseMeta(p, info) {
 /* ---------- IPC ---------- */
 function setupIPC() {
   ipcMain.handle('state', () => ({ folders: library.folders, favorites: library.favorites, tags: library.tags, gen: library.gen || {}, session: library.session, version: app.getVersion(), dataPath: DATA(), platform: process.platform, manualUpdates: MANUAL_UPDATES }));
-  ipcMain.handle('open-download', () => shell.openExternal('https://github.com/musicbaraka/sound-browser/releases/latest'));
+  ipcMain.handle('open-download', () => shell.openExternal('https://github.com/musicbaraka/sonalogue-updates/releases/latest'));
   ipcMain.handle('open-data-folder', () => shell.openPath(DATA()));
   ipcMain.handle('pick-soundbank', async () => {
     const r = await dialog.showOpenDialog(win, { title: 'Choose a sound bank for MIDI files', properties: ['openFile'], filters: [{ name: 'Sound banks', extensions: ['sf2', 'sf3', 'dls'] }] });
