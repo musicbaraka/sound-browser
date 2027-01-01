@@ -38,7 +38,7 @@ function saveSession() {
     dirFilter, search: $('#search').value, sortKey, sortDir, types: [...typeFilter],
     favOnly: $('#favOnly').checked, autoplay: $('#autoplay').checked, loop: $('#loop').checked,
     gen: { inf: $('#gen-inf').value, loop: $('#gen-loop').checked, n: $('#gen-n').value, model: $('#gen-model').value, fmt: $('#gen-fmt').value, auto: $('#gen-auto').checked, dur: $('#gen-dur').value },
-    ceiling: ed.ceiling, eqMode: ed.eqMode, keyTempo, ktFolders, soundColors, showWaves, bgPaused, midiBank: midiBankPath, midiNoMod, midiRev3: midiRev, midiCho3: midiCho, midiDly: dly, midiWidth: midiWidthPct, stOpen: [...stOpen], hidden: [...hidden], hintSeen, midiLock, typoFix, typoKeep, video: vstate, colFit: 3, mapMode: window.mapMode || false, sideW, waveH, specW, colW, expanded: [...expanded].slice(0, 400), keyFilter, tagFilter, bpmMin: $('#bpmMin').value, bpmMax: $('#bpmMax').value,
+    ceiling: ed.ceiling, eqMode: ed.eqMode, keyTempo, ktFolders, soundColors, showWaves, bgPaused, midiBank: midiBankPath, midiNoMod, midiRev3: midiRev, midiCho3: midiCho, midiDly: dly, midiWidth: midiWidthPct, stOpen: [...stOpen], hidden: [...hidden], hintSeen, midiLock, typoFix, typoKeep, video: vstate, colFit: 4, lay, mapMode: window.mapMode || false, sideW, waveH, specW, colW, expanded: [...expanded].slice(0, 400), keyFilter, tagFilter, bpmMin: $('#bpmMin').value, bpmMax: $('#bpmMax').value,
     vol: +$('#vol').value, tape: ed.tape, eqOn: ed.eqOn, viewMode, selPath: current ? current.path : null, scroll: listEl.scrollTop
   }), 500);
 }
@@ -1115,12 +1115,7 @@ $('#ktList').onclick = e => { const k = e.target.dataset && e.target.dataset.ktr
 $('#setAdd').onclick = async () => { await addFolders(await sb.addFolder()); renderSettings(); };
 $('#setRescanAll').onclick = async () => { await scanAll(); renderSettings(); };
 $('#openData').onclick = () => sb.openDataFolder();
-$('#resetLayout').onclick = () => {
-  colW = { ...COL_DEF }; sideW = 250; waveH = 112; specW = 300;
-  applyCols(); applySizes();
-  requestAnimationFrame(() => { fitDefaultCols(); applyCols(); saveSession(); }); // measure after the sidebar is back to its size
-  $('#resetLayout').textContent = 'Layout reset'; setTimeout(() => { $('#resetLayout').textContent = 'Reset columns and panel sizes'; }, 1500);
-};
+$('#resetLayout').onclick = () => { showTab('lib'); resetLook(); };
 // the app title works as a home button
 $('#home').onclick = () => { if (!genBusy) closeGen(); closeModal(); showTab('lib'); };
 $('#tabs').onclick = e => { const t = e.target.dataset && e.target.dataset.tab; if (t) showTab(t); };
@@ -1155,7 +1150,15 @@ function doRender() {
   spacer.innerHTML = html;
 }
 listEl.addEventListener('scroll', () => { lastInput = performance.now(); $('#colwrap').scrollLeft = listEl.scrollLeft; render(); saveSession(); });
-addEventListener('resize', () => { render(); sizeCanvas(); });
+addEventListener('resize', () => applySizes());
+// the area at the bottom grew or shrank by itself (a box opened, a MIDI file, a second row of tools): share the height again
+let footSeen = 0;
+new ResizeObserver(() => {
+  const h = $('footer').offsetHeight; if (!layReady || Math.abs(h - footSeen) < 2) return;
+  footSeen = h; requestAnimationFrame(() => { dispatchEvent(new Event('resize')); footSeen = $('footer').offsetHeight; });
+}).observe($('footer'));
+// moved to a screen with another scale
+(function watchScale() { matchMedia(`(resolution:${devicePixelRatio}dppx)`).addEventListener('change', () => { dispatchEvent(new Event('resize')); watchScale(); }, { once: true }); })();
 
 listEl.addEventListener('click', e => {
   const row = e.target.closest('.row'); if (!row) return;
@@ -2633,21 +2636,20 @@ const ST_KEYS = ['clean', 'time', 'tone', 'level'];
 let stOpen = new Set(['clean']), hidden = new Set();
 function syncLayout() {
   for (const k of ST_KEYS) { $('#st-' + k).setAttribute('aria-expanded', stOpen.has(k)); $('#pn-' + k).classList.toggle('open', stOpen.has(k)); }
-  for (const [k, id] of [['side', '#vwSide'], ['spec', '#vwSpec'], ['edit', '#vwEdit']]) { document.body.classList.toggle('no' + k, hidden.has(k)); $(id).checked = !hidden.has(k); }
+  for (const [k, id] of [['side', '#vwSide'], ['spec', '#vwSpec'], ['edit', '#vwEdit']]) { document.body.classList.toggle('no' + k, hidden.has(k) && !arranging()); $(id).checked = !hidden.has(k); }
+  syncParts();
   dispatchEvent(new Event('resize'));   // the list, the map, the wave and the spectrum take their new sizes
 }
 function toggleStation(k) { stOpen.has(k) ? stOpen.delete(k) : stOpen.add(k); syncLayout(); saveSession(); }
 function showPart(k, on) {
   if (on === !hidden.has(k)) return;
   on ? hidden.delete(k) : hidden.add(k);
-  if (k === 'side') { colW.name = Math.max(160, colW.name + (on ? -sideW : sideW)); applyCols(); }   // the names use the freed room
   syncLayout(); saveSession();
 }
 for (const k of ST_KEYS) $('#st-' + k).onclick = () => toggleStation(k);
 $('#vwSide').onchange = e => showPart('side', e.target.checked);
 $('#vwSpec').onchange = e => showPart('spec', e.target.checked);
 $('#vwEdit').onchange = e => showPart('edit', e.target.checked);
-$('#vwAll').onclick = () => { for (const k of [...hidden]) showPart(k, true); if (!showWaves) setWaves(true, true); syncLayout(); saveSession(); };
 const viewMenu = on => { $('#viewMenu').classList.toggle('show', on); $('#viewBtn').setAttribute('aria-expanded', on); };
 $('#viewBtn').onclick = e => { e.stopPropagation(); viewMenu(!$('#viewMenu').classList.contains('show')); };
 document.addEventListener('mousedown', e => { if (!e.target.closest('#viewMenu,#viewBtn')) viewMenu(false); });
@@ -3598,22 +3600,50 @@ canvas.addEventListener('wheel', e => {
   drawWave();
 }, { passive: false });
 
-/* ---------- Resizable sidebar and waveform ---------- */
+/* ---------- Sizes that follow the window ----------
+   sideW, waveH, specW and colW are the sizes you chose, in a window of lay.w by lay.h. What is on screen (eff) is
+   worked out from them each time the window changes, so maximizing and going back always gives the same picture. */
 let sideW = 250, waveH = 112;
+const LAY_DEF = { w: 1440, h: 900, slack: 0 };
+let lay = { ...LAY_DEF }, eff = { side: 250, wave: 112, spec: 300, cols: null }, dropped = new Set(), layReady = false;
+const rootVar = (k, v) => { const st = document.documentElement.style; if (st.getPropertyValue(k) !== v) st.setProperty(k, v); };
 function applySizes() {
-  document.documentElement.style.setProperty('--side-w', sideW + 'px');
-  document.documentElement.style.setProperty('--wave-h', waveH + 'px');
+  const W = innerWidth, H = innerHeight, kx = W / lay.w, ky = H / lay.h;
+  eff.side = Math.round(clamp(sideW * Math.sqrt(kx), Math.min(sideW, 205), Math.max(160, W - 420)));
+  rootVar('--side-w', eff.side + 'px');
+  eff.spec = Math.round(clamp(specW * kx, Math.min(specW, 200), Math.max(180, W * 0.6)));
+  applyCols();
+  // the waveform grows and shrinks with the window; then the list always keeps a few rows
+  const low = document.body.classList.contains('midimode') ? 112 : 0;   // the mod wheel beside the notes needs this much anyway
+  eff.wave = Math.max(low, Math.round(clamp(waveH * ky, Math.min(waveH, 64), Math.max(70, H - 330))));
+  rootVar('--wave-h', eff.wave + 'px');
+  const panes = $('#stpanes'), parts = $('#mpParts'), foot = $('footer'), keep = panes.scrollTop, keep2 = parts.scrollTop;
+  panes.style.maxHeight = parts.style.maxHeight = '';
+  let over = foot.offsetHeight - (H - $('main').getBoundingClientRect().top - (H < 620 ? 88 : 148));
+  if (over > 0) {
+    const w = Math.max(low, Math.min(eff.wave, 58), eff.wave - over); over -= eff.wave - w; eff.wave = w; rootVar('--wave-h', w + 'px');
+    for (const [el, min] of [[parts, 40], [panes, 48]]) {
+      if (over <= 0 || !el.offsetHeight) continue;
+      const h = el.offsetHeight, to = Math.max(Math.min(h, min), h - over); el.style.maxHeight = to + 'px'; over -= h - to;   // these scroll
+    }
+  }
+  panes.scrollTop = keep; parts.scrollTop = keep2;
   sizeCanvas(); render();
+}
+// before you drag an edge: what you see now becomes what you chose, in a window of this size
+function bakeSizes() {
+  sideW = eff.side; waveH = eff.wave; specW = eff.spec; if (eff.cols) colW = { ...colW, ...eff.cols };
+  lay = { ...lay, w: innerWidth, h: innerHeight };
 }
 function grip(el, onMove, onReset) {
   el.addEventListener('mousedown', e => {
-    e.preventDefault();
+    e.preventDefault(); bakeSizes();
     el.classList.add('on'); document.body.classList.add('resizing');
     const move = ev => onMove(ev);
-    const up = () => { el.classList.remove('on'); document.body.classList.remove('resizing'); removeEventListener('mousemove', move); removeEventListener('mouseup', up); saveSession(); };
+    const up = () => { el.classList.remove('on'); applySizes(); document.body.classList.remove('resizing'); removeEventListener('mousemove', move); removeEventListener('mouseup', up); saveSession(); };
     addEventListener('mousemove', move); addEventListener('mouseup', up);
   });
-  el.addEventListener('dblclick', () => { onReset(); saveSession(); });
+  el.addEventListener('dblclick', () => { bakeSizes(); onReset(); saveSession(); });
 }
 let sizeRaf = 0;
 const sizeSoon = () => { if (!sizeRaf) sizeRaf = requestAnimationFrame(() => { sizeRaf = 0; applySizes(); }); };
@@ -3624,25 +3654,39 @@ grip($('#footGrip'), e => {
   waveH = clamp(Math.round(innerHeight - e.clientY - fixed - top), 70, Math.max(70, innerHeight - 330));
   sizeSoon();
 }, () => { waveH = 112; applySizes(); });
-grip($('#specGrip'), e => { specW = clamp(Math.round($('#viz').getBoundingClientRect().right - e.clientX - 5), 180, Math.max(180, innerWidth - 500)); applyCols(); sizeSoon(); }, () => { specW = 300; applyCols(); applySizes(); });
+grip($('#specGrip'), e => { specW = clamp(Math.round($('#viz').getBoundingClientRect().right - e.clientX - 5), 180, Math.max(180, innerWidth - 500)); sizeSoon(); }, () => { specW = 300; applySizes(); });
 
 /* ---------- Resizable columns, like a spreadsheet ---------- */
 const COLS = ['fav', 'wave', 'name', 'dir', 'key', 'bpm', 'ext', 'fmt', 'dur', 'size'];
 const COL_DEF = { fav: 28, wave: 120, name: 340, dir: 380, key: 66, bpm: 52, ext: 54, fmt: 132, dur: 66, size: 76 };
 let colW = { ...COL_DEF }, specW = 300;
-function visibleCols() { return COLS.filter(c => (ktActive() || (c !== 'key' && c !== 'bpm')) && (c !== 'wave' || (soundColors && showWaves))); }
+function visibleCols() { return COLS.filter(c => !dropped.has(c) && (arranging() || !hidden.has('col-' + c)) && (ktActive() || (c !== 'key' && c !== 'bpm')) && (c !== 'wave' || (soundColors && (showWaves || arranging())))); }
+const setCols = (cols, w) => {
+  rootVar('--cols', cols.map(c => w[c] + 'px').join(' '));
+  rootVar('--row-w', (cols.reduce((a, c) => a + w[c], 0) + 16) + 'px');
+  for (const c of COLS) document.body.classList.toggle('hc-' + c, !cols.includes(c));
+};
 function applyCols() {
-  const root = document.documentElement.style;
-  const cols = visibleCols();
-  root.setProperty('--cols', cols.map(c => colW[c] + 'px').join(' '));
-  root.setProperty('--row-w', (cols.reduce((a, c) => a + colW[c], 0) + 16) + 'px');
-  root.setProperty('--spec-w', specW + 'px');
+  rootVar('--spec-w', eff.spec + 'px');
+  if (!layReady) return;
+  // Name and Folder share what the other columns leave, so the list always fits. In a narrow window the least useful columns step aside.
+  const room = listEl.clientWidth - 16;
+  const rest = () => visibleCols().filter(c => c !== 'name' && c !== 'dir').reduce((a, c) => a + colW[c], 0);
+  const need = () => visibleCols().includes('dir') ? 300 : 190;
+  dropped = new Set();
+  for (const c of ['fmt', 'size', 'dir', 'ext', 'bpm', 'key', 'wave']) { if (room - rest() >= need()) break; dropped.add(c); }
+  const cols = visibleCols(), dir = cols.includes('dir'), mine = colW.name + (dir ? colW.dir : 0);
+  let flex = Math.max(need(), room - rest());
+  if (lay.slack < 0 && innerWidth >= lay.w * 0.95) flex = Math.max(flex, mine);          // you made the columns wider than the list: kept
+  else if (lay.slack > 0) flex = Math.max(need(), flex - Math.round(lay.slack * innerWidth / lay.w));   // you left a space on the right: kept
+  const w = { ...colW };
+  if (dir) { w.dir = Math.round(clamp(flex * colW.dir / mine, 100, flex - 160)); w.name = flex - w.dir; } else w.name = flex;
+  eff.cols = { name: w.name, dir: dir ? w.dir : colW.dir };
+  setCols(cols, w);
 }
-function fitDefaultCols() { // share the free width between Name and Folder, so the list fits without scrolling sideways
-  const others = visibleCols().filter(c => c !== 'name' && c !== 'dir').reduce((a, c) => a + colW[c], 0) + 16;
-  const free = Math.max(400, listEl.clientWidth - others - 16); // room for the scrollbar too
-  colW.dir = Math.min(360, Math.round(free * 0.38)); colW.name = free - colW.dir;
-}
+// while you drag a column edge, and after it
+const rawCols = () => setCols(visibleCols(), colW);
+function doneCols() { const s = listEl.clientWidth - visibleCols().reduce((a, c) => a + colW[c], 0) - 16; lay.slack = Math.abs(s) < 24 ? 0 : s; applyCols(); saveSession(); }
 // the last two folders of a path; the full path shows on hover
 function shortDir(r) {
   const parts = (r.rootName + '/' + r.dir).split('/').filter(Boolean);
@@ -3659,17 +3703,18 @@ function autoFit(c) { // double-click a column edge: fit the widest text, like E
   let w = ctx.measureText(head ? head.textContent : '').width;
   const n = Math.min(view.length, 4000);
   for (let i = 0; i < n; i++) w = Math.max(w, ctx.measureText(colText[c](view[i])).width);
-  colW[c] = Math.round(clamp(w + 24, 40, 1400));
-  applyCols(); saveSession();
+  bakeSizes(); colW[c] = Math.round(clamp(w + 24, 40, 1400));
+  doneCols();
 }
 $('#cols').addEventListener('mousedown', e => {
   if (!e.target.classList.contains('cr')) return;
   e.preventDefault(); e.stopPropagation();
+  bakeSizes();
   const c = e.target.parentElement.dataset.k, x0 = e.clientX, w0 = colW[c], h = e.target;
   h.classList.add('on'); document.body.classList.add('resizing');
   let raf = 0;
-  const move = ev => { colW[c] = Math.max(36, Math.round(w0 + ev.clientX - x0)); if (!raf) raf = requestAnimationFrame(() => { raf = 0; applyCols(); }); };
-  const up = () => { h.classList.remove('on'); document.body.classList.remove('resizing'); removeEventListener('mousemove', move); removeEventListener('mouseup', up); saveSession(); };
+  const move = ev => { colW[c] = Math.max(36, Math.round(w0 + ev.clientX - x0)); if (!raf) raf = requestAnimationFrame(() => { raf = 0; rawCols(); }); };
+  const up = () => { h.classList.remove('on'); document.body.classList.remove('resizing'); removeEventListener('mousemove', move); removeEventListener('mouseup', up); doneCols(); };
   addEventListener('mousemove', move); addEventListener('mouseup', up);
 });
 $('#cols').addEventListener('dblclick', e => { if (e.target.classList.contains('cr')) autoFit(e.target.parentElement.dataset.k); });
@@ -3709,7 +3754,11 @@ document.addEventListener('keydown', e => {
   else if ((e.key === 'h' || e.key === 'H') && !typing && ed.specSel.length) specApply('heal');
   else if ((e.key === 'Delete' || e.key === 'Backspace') && !typing && ed.specSel.length) { e.preventDefault(); specApply('remove'); }
   else if (e.key === 'e' || e.key === 'E') { if (current) sb.showInFolder(current.path); }
-  else if (/^[1-4]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) { if (hidden.has('edit')) showPart('edit', true); toggleStation(ST_KEYS[e.key - 1]); }
+  else if (/^[1-4]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    const k = ST_KEYS[e.key - 1];
+    if (hidden.has('edit') || hidden.has('st-' + k)) toast(`${$('#st-' + k + ' .st-t').textContent} is hidden`, 'Show it', () => { showPart('edit', true); showPart('st-' + k, true); });
+    else toggleStation(k);
+  }
   else if (e.key === 'l' || e.key === 'L') toggleLoop();
   else if ((e.key === 'k' || e.key === 'K') && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) declickApply();
   else if (e.key === 'Home' && !typing && current) { if (isPlaying()) { if (eSrc) playEdit(); else playFrom(0); } else { player.currentTime = 0; drawWave(); updateTime(); } }
@@ -3738,6 +3787,7 @@ $('#chk').onclick = () => sb.checkUpdates();
 
 /* ---------- Start ---------- */
 (async function start() {
+  if (document.readyState === 'loading') await new Promise(r => document.addEventListener('DOMContentLoaded', r, { once: true }));   // layout.js and map.js come after this file
   sizeCanvas();
   const st = await sb.state();
   if (st.platform === 'darwin') macWording(st);
@@ -3784,9 +3834,9 @@ $('#chk').onclick = () => sb.checkUpdates();
   if (s.eqMode === 'param') ed.eqMode = 'param';
   if (s.mapMode && window.setMapMode) setTimeout(() => setMapMode(true, true), 0);
   setKeyTempo(!!s.keyTempo, false);
-  if (s.colW && s.colFit === 3) colW = { ...COL_DEF, ...s.colW }; else { if (s.colW) colW = { ...COL_DEF, ...s.colW }; fitDefaultCols(); setTimeout(saveSession, 0); }
-  applyCols();
-  applySizes(); syncLayout();
+  if (s.colW) colW = { ...COL_DEF, ...s.colW };
+  if (s.lay && s.lay.w > 300 && s.lay.h > 200) lay = { ...LAY_DEF, ...s.lay }; else if (s.colW) lay = { ...LAY_DEF, w: innerWidth, h: innerHeight };   // sizes from before they followed the window
+  layReady = true; syncLayout();
   updateWaveHint();
   ac();
   audioEl.volume = +$('#vol').value;

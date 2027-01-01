@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, dialog, shell, protocol, nativeImage, Menu, safeStorage } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, protocol, nativeImage, Menu, safeStorage, screen } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const fsp = fs.promises;
@@ -109,6 +109,12 @@ async function uniquePath(dir, name) {
 /* ---------- Window ---------- */
 function createWindow() {
   const b = readJSON('window.json', { width: 1280, height: 820 });
+  // the screen it was on may be gone, or smaller: always open fully on a screen
+  if (Number.isFinite(b.x) && Number.isFinite(b.y)) {
+    const a = screen.getDisplayMatching({ x: b.x, y: b.y, width: b.width, height: b.height }).workArea;
+    b.width = Math.max(820, Math.min(b.width, a.width)); b.height = Math.max(500, Math.min(b.height, a.height));
+    b.x = Math.max(a.x, Math.min(b.x, a.x + a.width - b.width)); b.y = Math.max(a.y, Math.min(b.y, a.y + a.height - b.height));
+  }
   win = new BrowserWindow({
     width: b.width, height: b.height, x: b.x, y: b.y, minWidth: 820, minHeight: 500,
     backgroundColor: '#111215', title: 'Sonalogue',

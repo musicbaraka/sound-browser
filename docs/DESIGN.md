@@ -75,7 +75,8 @@ All three fonts are bundled from `src/fonts/` (SIL Open Font License). Never loa
 - **One row per area.** The header is logo, tabs, search, count and View. Things you do once in a while (Add folder, rescan, progress) live in the folder panel.
 - **Tools are closed until you want them.** The four edit boxes are a single row of numbered names. A closed box that is doing something lights its number and says what, for example "Wide · Reverb".
 - **Settings that do nothing are not shown.** Strength, Blur, Amount and delay Time appear once their parent is on, and never while a slider is being held.
-- **Anything can be hidden** from the View menu, and the choice is remembered.
+- **Anything can be hidden**: a small × on each section, or "Choose what to hide" in the View menu for single tools, buttons and columns. "Reset to the original look" always brings the Stage back, with an undo.
+- **Sizes follow the window.** What the user drags is stored with the window size it was dragged in, and every size on screen is worked out from that, so maximize and restore never drift. When it gets tight: words leave before buttons, the least useful columns step aside, the waveform shrinks, then the open boxes scroll. The list always keeps a few rows.
 - **Folder dots** carry the average sound color of what is inside.
 - There is no live line across the top of the window (removed on request, November 2026).
 

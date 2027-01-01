@@ -14,7 +14,7 @@
 :root{--bg:#0A0C11;--panel:#0D1017;--panel2:#131823;--line:#1E232D;--text:#ECEFF5;--dim:#9AA3B4;--faint:#7A8394;--accent:#D9DEE7;--acctext:#0A0C11;--sel:#131D26;--hover:#10161F;--mono:'JetBrains Mono',ui-monospace,Consolas,monospace;--violet:#C08CFF;--cyan:#5BE3FF;--warm:#FF8A4C}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:13px/1.4 'Inter',"Segoe UI",-apple-system,Roboto,Helvetica,Arial,sans-serif;font-feature-settings:'cv11','ss01'}
-body{display:grid;grid-template-rows:auto auto 1fr auto;height:100vh;overflow:hidden}
+body{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto;height:100vh;overflow:hidden}
 button,input{font:inherit;color:inherit}
 button{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:6px 10px;cursor:pointer}
 button:hover{border-color:#3a3e46}
@@ -35,7 +35,7 @@ header h1:hover{color:var(--accent)}
 label.tog{display:flex;gap:5px;align-items:center;color:var(--dim);cursor:pointer;user-select:none}
 .keys{color:var(--faint);font-size:11px;margin-left:auto}
 kbd{background:var(--panel2);border:1px solid var(--line);border-radius:3px;padding:0 4px;font-size:10px}
-main{display:grid;grid-template-columns:var(--side-w,250px) 1fr;min-height:0}
+main{display:grid;grid-template-columns:var(--side-w,250px) minmax(0,1fr);min-height:0}
 #sidewrap{position:relative;display:grid;grid-template-rows:1fr auto auto;min-height:0;border-right:1px solid var(--line);background:var(--panel)}
 #side{overflow:auto;padding:6px 0}
 #about{padding:8px 10px;border-top:1px solid var(--line);color:var(--faint);font-size:11px;display:flex;justify-content:space-between;gap:6px}
@@ -335,7 +335,7 @@ body.mapmode #mapwrap{display:grid;grid-template-columns:minmax(0,1fr) 300px;min
 #sclegend{padding:10px 14px 8px;border-top:1px solid var(--line)}
 #sclegend .bar{height:6px;border-radius:3px;background:linear-gradient(90deg,#FF8A4C,#C08CFF,#5BE3FF)}
 #sclegend .ends{display:flex;justify-content:space-between;color:var(--faint);font-size:11px;padding-top:4px}
-body.nosc #sclegend,body.nosc .row .wv,body.nosc .cols span[data-k="wave"],body.nowave .row .wv,body.nowave .cols span[data-k="wave"]{display:none}
+body.nosc #sclegend,body.nosc .row .wv,body.nosc .cols span[data-k="wave"],body.nowave:not(.arrange) .row .wv,body.nowave:not(.arrange) .cols span[data-k="wave"]{display:none}
 #fpstat,#anstat{cursor:pointer}
 /* Unified with Sonalogue Deliver (set by Paul Baraka): no green. On and selected states in a quiet light grey,
    chosen chips and tabs as a soft raised grey, the main buttons carry the sound gradient, violet marks the sound itself. */
@@ -533,6 +533,59 @@ body.midimode #pn-clean,body.midimode #pn-time,body.midimode #pn-level,body.midi
 body.midimode .st-n{display:none}
 body.midimode #st-tone{flex:0 1 420px}
 body.nokt #filters .sep{display:none}
+/* narrower windows: words leave before buttons do */
+#stpanes{overflow-y:auto;overscroll-behavior:contain}
+@media (max-width:1040px){.lg{display:none}#ctrls{gap:6px}#ctrls button{padding-left:11px;padding-right:11px}#vol{width:64px}.trow{gap:8px}}
+@media (max-width:920px){#stats{display:none}#wavehint{display:none}.station{padding:6px 9px!important;gap:6px}#stbar{gap:6px}#stbar>button:not(.station){padding-left:11px;padding-right:11px}header h1{margin-right:0}.st-c{display:none}}
+@media (max-height:620px){header{padding-top:6px!important;padding-bottom:6px!important}footer{padding-top:7px;padding-bottom:7px;gap:6px}#filters{padding-top:4px;padding-bottom:4px}#sclegend,.maxis.my{display:none}#arrBar{top:5px!important}}
+body.hc-fav .row .star,body.hc-fav .cols span[data-k="fav"]{display:none}
+body.hc-wave .row .wv,body.hc-wave .cols span[data-k="wave"]{display:none}
+body.hc-dir .row .dr,body.hc-dir .cols span[data-k="dir"]{display:none}
+body.hc-ext .row .tp,body.hc-ext .cols span[data-k="ext"]{display:none}
+body.hc-fmt .row .fm,body.hc-fmt .cols span[data-k="fmt"]{display:none}
+body.hc-dur .row .du,body.hc-dur .cols span[data-k="dur"]{display:none}
+body.hc-size .row .sz,body.hc-size .cols span[data-k="size"]{display:none}
+body.hc-key .row .ky,body.hc-key .cols span[data-k="key"]{display:none}
+body.hc-bpm .row .bp,body.hc-bpm .cols span[data-k="bpm"]{display:none}
+#sidewrap{container-type:inline-size;grid-template-columns:minmax(0,1fr)}
+#sideHead button,#about a{white-space:nowrap}
+#about{white-space:nowrap}
+@container (max-width:245px){.lgs{display:none}}
+/* Hide anything: a small x on each section, or "Choose what to hide" in the View menu */
+.hx{width:20px;height:20px;min-height:0;padding:0!important;border-radius:50%!important;flex:none;display:inline-flex;align-items:center;justify-content:center;opacity:.6;transition:opacity .12s;color:var(--dim);font-size:13px;line-height:1}
+.hx::before{content:'×'}
+#sidewrap:hover #sideHead .hx,#sclegend:hover .hx,#specbox:hover>.hx,#edit:hover #stbar>.hx,.hx:focus-visible{opacity:.8}
+.hx:hover{opacity:1!important;color:#fff}
+#sclegend{position:relative}
+#sclegend .hx{position:absolute;right:8px;top:6px}
+#specbox>.hx{position:absolute;left:6px;bottom:6px;z-index:2}
+body.videomode #specbox>.hx{display:none}
+#stbar>.hx{align-self:center;margin:0 -4px}
+body:not(.arrange) .parthid,.subhid{display:none!important}
+.pane:not(:has(>:not(.pn-t,.parthid,.subhid,.off,.nooff)))::after{content:'Every tool in this box is hidden. View brings them back.';color:var(--faint);font-size:12px;padding:4px}
+body.arrange [data-part]{position:relative;cursor:pointer!important;outline:1px dashed rgba(192,140,255,.55);outline-offset:1px}
+body.arrange [data-part] *{pointer-events:none}
+body.arrange [data-part]:hover{outline:1.5px solid var(--violet)}
+body.arrange [data-part]::after{content:'×';position:absolute;right:-5px;top:-6px;width:15px;height:15px;border-radius:50%;background:var(--violet);color:#1A0B2E;font:700 11px/15px Inter,sans-serif;text-align:center;letter-spacing:0;z-index:3}
+body.arrange .cols [data-part]::after,body.arrange .station::after{right:3px;top:calc(50% - 8px)}
+body.arrange .station .st-c{display:none}
+body.arrange .parthid{opacity:.38}
+body.arrange .parthid::after{content:'+'!important;background:#D9DEE7!important;color:#0A0C11!important}
+body.arrange .hx{opacity:1;background:var(--violet);color:#1A0B2E;font-weight:700;border-color:transparent}
+body.arrange .secthid>*{opacity:.3}
+body.arrange .secthid .hx{opacity:1;background:#D9DEE7}
+body.arrange .secthid .hx::before{content:'+'}
+body.arrange:not(.midimode) .pane:not(.parthid){display:flex}
+body.arrange .pane.parthid{display:none!important}
+#arrBar,#toast{position:fixed;left:50%;transform:translateX(-50%);z-index:40;display:none;align-items:center;gap:10px;background:#131823;border:1px solid #3A4557;border-radius:999px;padding:8px 10px 8px 18px;box-shadow:0 18px 50px rgba(0,0,0,.65);white-space:nowrap}
+body.arrange #arrBar{display:flex}
+#arrBar{top:calc(var(--page-top,57px) + 100px)}
+#sclegend::after{display:none!important}
+#toast{bottom:calc(var(--foot-h,330px) + 16px)}
+#toast.show{display:flex}
+#toast button:empty{display:none}
+#arrDone{background:var(--violet);color:#1A0B2E;border-color:transparent;font-weight:600}
+#viewMenu hr{width:100%;border:0;border-top:1px solid var(--line);margin:0}
 /* What you see: the View menu */
 #viewMenu{position:absolute;display:none;right:16px;top:calc(100% - 4px);z-index:30;background:#0F131B;border:1px solid #2A3140;border-radius:14px;padding:12px 14px;box-shadow:0 18px 50px rgba(0,0,0,.6);flex-direction:column;gap:10px;min-width:170px}
 #viewMenu.show{display:flex}
@@ -596,7 +649,9 @@ body.nosc .dir .dot{display:none}
     <label class="tog" title="The little colored waveform of each sound in the list. Hiding it makes scrolling lighter on huge libraries. The colors keep being worked out in the background."><input type="checkbox" id="wavesTog" checked> Sound colors</label>
     <label class="tog"><input type="checkbox" id="vwSpec" checked> Spectrum</label>
     <label class="tog"><input type="checkbox" id="vwEdit" checked> Edit tools</label>
-    <button id="vwAll">Show everything</button>
+    <hr>
+    <button id="vwArrange" title="Hide any button, tool or column you do not use. Click again to bring it back.">Choose what to hide…</button>
+    <button id="vwReset" title="Everything visible, at its first size and place. Your sounds, tags and edits are not touched.">Reset to the original look</button>
   </div>
 </header>
 <div id="filters">
@@ -609,16 +664,16 @@ body.nosc .dir .dot{display:none}
   <span class="sep"></span>
   <label class="chip favchip" title="Show only your favorites"><input type="checkbox" id="favOnly"> ★ Favorites</label>
   <label class="tog"><input type="checkbox" id="autoplay" checked> Play on select</label>
-  <button id="genBtn" title="Create a new sound effect from a description (ElevenLabs)">✦ Generate a new sound</button>
+  <button id="genBtn" title="Create a new sound effect from a description (ElevenLabs)">✦ Generate<span class="lg"> a new sound</span></button>
   <div id="didyou"></div>
 </div>
 <main>
   <div id="sidewrap">
-    <div id="sideHead"><span class="side-h">Library</span><button id="add" title="Add a folder of sounds to your library">+ Add folder</button><button id="rescan" title="Look for new or deleted sounds in all folders" aria-label="Rescan all folders">⟳</button></div>
+    <div id="sideHead"><span class="side-h">Library</span><button id="add" title="Add a folder of sounds to your library">+ Add<span class="lgs"> folder</span></button><button id="rescan" title="Look for new or deleted sounds in all folders" aria-label="Rescan all folders">⟳</button><button class="hx" data-hide="side" title="Hide the folders" aria-label="Hide the folders"></button></div>
     <nav id="side"></nav>
     <div id="activity"><span id="scanstat" style="display:none"></span><span id="anstat" style="display:none"></span><span id="fpstat" style="display:none"></span><button id="bgPause" class="mini" style="display:none" title="Pause or continue the background listening (sound colors, key and tempo). It stays paused until you continue, even after closing the app.">Pause</button></div>
     <div id="sideGrip" title="Drag to resize · double-click to reset"></div>
-    <div id="sclegend" title="Sound colors: where a sound's energy sits"><div class="side-h" style="padding:0 0 6px">Sound color</div><div class="bar"></div><div class="ends"><span>Dark, deep</span><span>Bright, airy</span></div></div>
+    <div id="sclegend" title="Sound colors: where a sound's energy sits"><button class="hx" data-hide="legend" title="Hide this legend" aria-label="Hide the sound color legend"></button><div class="side-h" style="padding:0 0 6px">Sound color</div><div class="bar"></div><div class="ends"><span>Dark, deep</span><span>Bright, airy</span></div></div>
     <div id="about"><span id="ver"></span><a id="chk">Check for updates</a></div>
   </div>
   <section id="listwrap">
@@ -647,7 +702,7 @@ body.nosc .dir .dot{display:none}
     <button id="play" title="Play / stop (Space)">▶</button>
     <div id="np"><div id="np-name">Nothing selected</div><div id="np-time"></div><div id="np-dir"></div><div id="tagrow"><span id="tagchips"></span><input id="tagIn" style="display:none" placeholder="+ add tag" list="tagList" title="Type a tag and press Enter. Separate several with commas."><datalist id="tagList"></datalist></div></div>
     <div id="vizbar"><div id="vmode"><button data-m="wave" class="on" title="Show the waveform">Wave</button><button data-m="spec" title="Show the spectrogram. Turn on both to see them together.">Spectrogram</button></div><div id="spectools" style="display:none"><button data-tool="box" title="Draw a box around a sound on the spectrogram (B)">▭ Box</button><button data-tool="brush" title="Paint over a sound on the spectrogram (P)">● Brush</button><button data-tool="wand" title="Click a sound to select it: a tone is followed with its harmonics, a burst like a cough is selected by its shape (W)">✦ Wand</button><input id="brushSize" type="range" min="4" max="60" value="14" title="Brush size"><span id="wandOpts" style="display:none"><label title="Also select the tone's harmonics"><input type="checkbox" id="wandHarm" checked> Harmonics</label><select id="wandTol" title="How much the Wand takes in"><option value="tight">Tight</option><option value="normal" selected>Normal</option><option value="wide">Wide</option></select></span><span class="sep"></span><button data-act="remove" title="Silence what you selected (Delete)">Remove</button><button data-act="reduce" title="Turn down what you selected">Reduce</button><select id="specDb" title="How much Reduce turns it down"><option value="6">−6 dB</option><option value="12" selected>−12 dB</option><option value="20">−20 dB</option></select><button data-act="heal" title="Rebuild what you selected from the sound around it. Best for coughs, clicks, squeaks and rings (H)">Heal</button><span class="sep"></span><button id="specUndo" title="Undo the last fix (Ctrl+Z)" disabled>↶ Undo</button></div></div>
-    <div id="ctrls"><button id="convBtn" title="Convert this sound to MP3, WAV, AIFF or FLAC. For a MIDI file, it turns the song into audio with your instruments, tempo and effects (C)">⇄ Convert</button><button id="reveal" title="Show in Explorer (E)">Show in folder</button><button id="loopBtn" title="Loop playback (L)">⟳ Loop</button><input type="checkbox" id="loop" hidden><span style="color:var(--dim)">Vol</span><input id="vol" type="range" min="0" max="1" step="0.01" value="0.8"></div>
+    <div id="ctrls"><button id="convBtn" title="Convert this sound to MP3, WAV, AIFF or FLAC. For a MIDI file, it turns the song into audio with your instruments, tempo and effects (C)">⇄ Convert</button><button id="reveal" title="Show in Explorer (E)">Show<span class="lg"> in folder</span></button><button id="loopBtn" title="Loop playback (L)">⟳ Loop</button><input type="checkbox" id="loop" hidden><span style="color:var(--dim)">Vol</span><input id="vol" type="range" min="0" max="1" step="0.01" value="0.8"></div>
   </div>
   <div id="viz">
     <div id="wavebox"><div id="busy"><i></i></div><canvas id="wave"></canvas><div id="wavehint">Drag to select · wheel to zoom · double-click to see all</div></div>
@@ -661,7 +716,7 @@ body.nosc .dir .dot{display:none}
       </div>
     </div>
     <div id="specbox"><div id="specGrip" title="Drag to resize · double-click to reset"></div><canvas id="spec"></canvas><div id="vbox"><video id="vprev" muted playsinline preload="auto"></video><div id="vaway">Playing in its own window<br><button id="vBack">Bring it back</button></div><div id="vbar"><button id="vSize" title="Bigger or smaller">⤢</button><button id="vFloat" title="Undock: drag it anywhere in the window, resize it from the corner. Double-click it to dock it again">⧉</button><button id="vPip" title="Pop out into its own window that floats over every app">⇱</button></div></div>
-      <div id="speclabel">Spectrum</div><div id="eqbar"><span id="eqMode" style="display:none"><button data-q="graphic" title="Graphic: 10 fixed bands">Graphic</button><button data-q="param" title="Parametric: 7 points you place anywhere: drag to move, wheel to change the width, double-click to reset, right-click to turn on or off">Param</button></span><button id="eqFlat" title="Set every band back to 0" style="display:none">Flat</button><button id="eqBtn" title="Graphic EQ: drag a band up or down, double-click it to reset. Shortcut Q">EQ</button></div></div>
+      <div id="speclabel">Spectrum</div><button class="hx" data-hide="spec" title="Hide the spectrum" aria-label="Hide the spectrum"></button><div id="eqbar"><span id="eqMode" style="display:none"><button data-q="graphic" title="Graphic: 10 fixed bands">Graphic</button><button data-q="param" title="Parametric: 7 points you place anywhere: drag to move, wheel to change the width, double-click to reset, right-click to turn on or off">Param</button></span><button id="eqFlat" title="Set every band back to 0" style="display:none">Flat</button><button id="eqBtn" title="Graphic EQ: drag a band up or down, double-click it to reset. Shortcut Q">EQ</button></div></div>
   </div>
   <div id="edit">
     <div id="stbar">
@@ -672,7 +727,8 @@ body.nosc .dir .dot{display:none}
       <button class="station" id="st-tone" data-st="tone" aria-expanded="false" aria-controls="pn-tone"><span class="st-n">3</span><span class="st-t">Tone and space</span><span class="st-q" data-idle="Color, room, stereo">Color, room, stereo</span><span class="st-c" aria-hidden="true"></span></button>
       <button class="station" id="st-level" data-st="level" aria-expanded="false" aria-controls="pn-level"><span class="st-n">4</span><span class="st-t">Level</span><span class="st-q" data-idle="Loudness and fades">Loudness and fades</span><span class="st-c" aria-hidden="true"></span></button>
       <button id="abBtn" disabled title="Switch between the original and your edit at the same moment. Shortcut O">A/B</button>
-      <button id="resetEdit">Reset</button>
+      <button id="resetEdit" title="Take away every change on this sound">Reset</button>
+      <button class="hx" data-hide="edit" title="Hide the edit tools" aria-label="Hide the edit tools"></button>
     </div>
     <div id="stpanes">
       <div class="pane" id="pn-clean" role="group" aria-label="Clean"><span class="pn-t">Clean</span>
@@ -755,6 +811,8 @@ body.nosc .dir .dot{display:none}
   </div>
 </footer>
 <div id="menu"><div data-a="play">Play</div><div data-a="fav">Add or remove favorite</div><div data-a="reveal">Show in Explorer</div><div data-a="convert">Convert to another format…</div><div data-a="copy">Copy file path</div><div data-a="tagall">Tag all sounds shown…</div></div>
+<div id="arrBar" role="region" aria-label="Choose what to hide"><span>Click anything you don't use to hide it. Click it again to bring it back.</span><button id="arrReset">Reset to the original look</button><button id="arrDone">Done</button></div>
+<div id="toast" role="status"><span></span><button></button></div>
 <section id="settingsPage" class="page"><div class="about">
   <h2>Settings</h2>
   <h4>Library folders</h4>
@@ -773,8 +831,8 @@ body.nosc .dir .dot{display:none}
   <p id="keyStatus" class="lead2"></p>
   <p class="lead2">Generated sounds are saved in <code id="genFolderPath"></code> and added to your library automatically. <a class="ext" id="genFolderChange">Change folder</a></p>
   <h4>Layout</h4>
-  <p class="lead2">Column widths and the sizes of the sidebar, waveform and spectrum panels are remembered.</p>
-  <div class="btnrow"><button id="resetLayout">Reset columns and panel sizes</button></div>
+  <p class="lead2">What you hide, the boxes you open, and the sizes of the columns and panels are remembered. Reset brings back the original look. Your sounds, tags and edits are not touched.</p>
+  <div class="btnrow"><button id="resetLayout">Reset to the original look</button></div>
   <h4>App data</h4>
   <p class="lead2">Your library list, favorites, tags, settings and sound info are stored here. Uninstalling the app keeps them.</p>
   <p><code id="dataPath"></code></p>
@@ -824,8 +882,10 @@ body.nosc .dir .dot{display:none}
     <div class="card"><h3>Make room</h3><ul>
       <li>The tools sit in four boxes: Clean, Time and pitch, Tone and space, Level. Click a name, or press 1, 2, 3 or 4, to open or close it.</li>
       <li>A closed box still works. Its name lights up and says what it is doing.</li>
-      <li>View, at the top right, hides the folders, the sound colors, the spectrum or all the edit tools.</li>
-      <li>Your choices are remembered.</li></ul></div>
+      <li>The small × on a section hides it. View brings it back.</li>
+      <li>In View, "Choose what to hide" lets you click away any button, tool or column you never use, and click it back.</li>
+      <li>"Reset to the original look" puts everything back as it was the first day. Your sounds, tags and edits are not touched, and you can undo it.</li>
+      <li>Everything follows the size of the window. Your choices are remembered.</li></ul></div>
     <div class="card"><h3>Clean</h3><ul>
       <li>One-click presets: reduce background noise, remove hiss, remove hum and buzz, remove rumble, clean up voice.</li>
       <li>Hum and buzz are found automatically (50 or 60 Hz) and only their overtones are cut.</li>
@@ -973,6 +1033,7 @@ body.nosc .dir .dot{display:none}
 <script src="search.js"></script>
 <script src="soundcolor.js"></script>
 <script src="renderer.js"></script>
+<script src="layout.js"></script>
 <script src="map.js"></script>
 </body>
 </html>
