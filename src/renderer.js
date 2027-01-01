@@ -38,7 +38,7 @@ function saveSession() {
     dirFilter, search: $('#search').value, sortKey, sortDir, types: [...typeFilter],
     favOnly: $('#favOnly').checked, autoplay: $('#autoplay').checked, loop: $('#loop').checked,
     gen: { inf: $('#gen-inf').value, loop: $('#gen-loop').checked, n: $('#gen-n').value, model: $('#gen-model').value, fmt: $('#gen-fmt').value, auto: $('#gen-auto').checked, dur: $('#gen-dur').value },
-    ceiling: ed.ceiling, eqMode: ed.eqMode, keyTempo, ktFolders, soundColors, showWaves, bgPaused, midiBank: midiBankPath, midiNoMod, midiRev3: midiRev, midiCho3: midiCho, midiDly: dly, midiLock, typoFix, typoKeep, video: vstate, colFit: 3, mapMode: window.mapMode || false, sideW, waveH, specW, colW, expanded: [...expanded].slice(0, 400), keyFilter, tagFilter, bpmMin: $('#bpmMin').value, bpmMax: $('#bpmMax').value,
+    ceiling: ed.ceiling, eqMode: ed.eqMode, keyTempo, ktFolders, soundColors, showWaves, bgPaused, midiBank: midiBankPath, midiNoMod, midiRev3: midiRev, midiCho3: midiCho, midiDly: dly, midiWidth: midiWidthPct, stOpen: [...stOpen], hidden: [...hidden], hintSeen, midiLock, typoFix, typoKeep, video: vstate, colFit: 3, mapMode: window.mapMode || false, sideW, waveH, specW, colW, expanded: [...expanded].slice(0, 400), keyFilter, tagFilter, bpmMin: $('#bpmMin').value, bpmMax: $('#bpmMax').value,
     vol: +$('#vol').value, tape: ed.tape, eqOn: ed.eqOn, viewMode, selPath: current ? current.path : null, scroll: listEl.scrollTop
   }), 500);
 }
@@ -446,15 +446,18 @@ $('#chips').onclick = e => {
 const expanded = new Set();
 let treeCache = null;
 function buildTree() {
-  const counts = new Map(), kids = new Map(), rootCount = new Map();
+  const counts = new Map(), kids = new Map(), rootCount = new Map(), tone = new Map();
+  const hear = (k, t) => { const q = tone.get(k); if (q) { q[0] += t; q[1]++; } else tone.set(k, [t, 1]); };
   for (const r of files) {
     rootCount.set(r.root, (rootCount.get(r.root) || 0) + 1);
+    const fp = r.meta && r.meta.fp; if (fp) hear(r.root + '|', fp.t);
     let parent = r.root + '|', p = '', i = 0;
     const d = r.dir;
     while (i < d.length) {
       const j = d.indexOf('/', i); if (j < 0) break;
       p = d.slice(0, j + 1);
       const key = r.root + '|' + p;
+      if (fp) hear(key, fp.t);
       const c = counts.get(key);
       if (c === undefined) { counts.set(key, 1); let k = kids.get(parent); if (!k) { k = []; kids.set(parent, k); } k.push(key); }
       else counts.set(key, c + 1);
@@ -463,12 +466,14 @@ function buildTree() {
   }
   const coll = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
   for (const k of kids.values()) k.sort((a, b) => coll.compare(a, b));
-  return { counts, kids, rootCount };
+  return { counts, kids, rootCount, tone };
 }
 let revealedDir = null;
 function buildSide(recount = true) {
   if (recount || !treeCache) treeCache = buildTree();
-  const { counts, kids, rootCount } = treeCache;
+  const { counts, kids, rootCount, tone } = treeCache;
+  // each folder wears the average color of its sounds
+  const dot = key => { const q = tone.get(key); return `<i class="dot"${q ? ` style="background:${scColor(q[0] / q[1])}"` : ''}></i>`; };
   // make sure the selected folder is visible, once, when you arrive in it
   // (after that you can close any folder above it, and it stays closed)
   if (dirFilter && dirFilter !== revealedDir) {
@@ -480,7 +485,7 @@ function buildSide(recount = true) {
   const out = [`<div class="dir${dirFilter === '' ? ' on' : ''}" data-d=""><span class="tw"></span><span class="n">All sounds</span><b>${files.length.toLocaleString()}</b></div>`];
   const row = (key, name, count, depth, extra = '', title = '') => {
     const has = kids.has(key), open = expanded.has(key);
-    out.push(`<div class="dir${extra}${dirFilter === key ? ' on' : ''}" data-d="${esc(key)}" style="padding-left:${4 + depth * 18}px" title="${esc(title || name)}"><span class="tw${has && open ? ' open' : ''}" data-tw="${has ? esc(key) : ''}" title="${has ? (open ? 'Close folder' : 'Open folder') : ''}">${has ? '<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M3.5 1.8 6.7 5 3.5 8.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>' : ''}</span><span class="n">${esc(name)}</span>${ktFolders.includes(key) ? '<span class="kt" title="Key and tempo are detected in this folder">♪</span>' : ''}<b>${count.toLocaleString()}</b>${depth === 0 ? `<span class="x" data-rm="${esc(key.slice(0, -1))}" title="Remove from library (files are not deleted)">×</span>` : ''}</div>`);
+    out.push(`<div class="dir${extra}${dirFilter === key ? ' on' : ''}" data-d="${esc(key)}" style="padding-left:${4 + depth * 18}px" title="${esc(title || name)}"><span class="tw${has && open ? ' open' : ''}" data-tw="${has ? esc(key) : ''}" title="${has ? (open ? 'Close folder' : 'Open folder') : ''}">${has ? '<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M3.5 1.8 6.7 5 3.5 8.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>' : ''}</span>${dot(key)}<span class="n">${esc(name)}</span>${ktFolders.includes(key) ? '<span class="kt" title="Key and tempo are detected in this folder">♪</span>' : ''}<b>${count.toLocaleString()}</b>${depth === 0 ? `<span class="x" data-rm="${esc(key.slice(0, -1))}" title="Remove from library (files are not deleted)">×</span>` : ''}</div>`);
     if (has && open) for (const c of kids.get(key)) row(c, c.slice(c.indexOf('|') + 1, -1).split('/').pop(), counts.get(c), depth + 1);
   };
   for (const root of folders) {
@@ -795,7 +800,7 @@ async function pumpFingerprints() {
     if (bgPaused) { updateFpStatus(); await bgWaitWhilePaused(); }
   }
   if (fpSave.length) sb.saveAnalysis(fpSave.splice(0));
-  fpBusy = false; render(); updateFpStatus();
+  fpBusy = false; render(); updateFpStatus(); if (n) buildSide();
   if (sortKey === 'wave') applyFilter(false);
 }
 // the mini waveform in a list row; the last few thousand drawn are kept, so memory stays small on any library
@@ -1233,6 +1238,10 @@ function ac() {
     analyser = actx.createAnalyser(); analyser.fftSize = 8192; analyser.smoothingTimeConstant = 0.72; analyser.minDecibels = -120; analyser.maxDecibels = 0;
     bus.connect(analyser); bus.connect(masterGain); masterGain.connect(actx.destination);
     actx.createMediaElementSource(audioEl).connect(bus);
+    // left and right on their own, for the phase meter
+    const two = actx.createGain(), sp = actx.createChannelSplitter(2); two.channelCount = 2; two.channelCountMode = 'explicit';
+    phA = actx.createAnalyser(); phB = actx.createAnalyser(); phA.fftSize = phB.fftSize = 2048;
+    bus.connect(two); two.connect(sp); sp.connect(phA, 0); sp.connect(phB, 1);
   }
   return actx;
 }
@@ -1250,7 +1259,7 @@ async function getBuffer(r) {
 }
 
 /* Editor state. Times are in seconds of the original sound. */
-const ed = { buf: null, selA: 0, selB: 0, fxRev: 0, fxCho: 0, fxDly: { mix: 0, fb: 35, ms: 350, sync: '1/8d' }, speed: 1, semis: 0, stretch: 1, strStyle: 'dream', grain: 120, blur: 250, spray: 20, tape: false, gain: 0, fadeIn: 0, fadeOut: 0, reverse: false, normalize: false, nr: 0, noise: null, noiseId: 0, clean: '', cleanAuto: null, af: false, afBusy: false, afReport: '', cleanNote: '', maxDb: 0, ceiling: -0.3, limitDb: 0, place: '', placeAmt: 1, eq: EQ_BANDS.map(() => 0), eqOn: false, eqMode: 'graphic', peq: PEQ_DEFAULT(), stage: null,
+const ed = { buf: null, selA: 0, selB: 0, width: 100, fxRev: 0, fxCho: 0, fxDly: { mix: 0, fb: 35, ms: 350, sync: '1/8d' }, speed: 1, semis: 0, stretch: 1, strStyle: 'dream', grain: 120, blur: 250, spray: 20, tape: false, gain: 0, fadeIn: 0, fadeOut: 0, reverse: false, normalize: false, nr: 0, noise: null, noiseId: 0, clean: '', cleanAuto: null, af: false, afBusy: false, afReport: '', cleanNote: '', maxDb: 0, ceiling: -0.3, limitDb: 0, place: '', placeAmt: 1, eq: EQ_BANDS.map(() => 0), eqOn: false, eqMode: 'graphic', peq: PEQ_DEFAULT(), stage: null,
   orig: null, specOps: [], specUndo: [], specSel: [], specVer: 0, tool: '', brushPx: 14, specAct: 'heal', specDb: 12, previewAt: -1,
   out: null, outBuf: null, outPeak: 0, path: null, name: '', rendering: false };
 const zoom = { t0: 0, t1: 0 };
@@ -1260,7 +1269,7 @@ const cutSel = () => !videoDoc && hasSel();
 const eqActive = () => ed.eqOn && (ed.eqMode === 'param' ? peqActive(ed.peq) : ed.eq.some(g => g));
 const eqSetting = () => ed.eqMode === 'param' ? ed.peq : ed.eq;
 const curCoefs = sr => ed.eqMode === 'param' ? peqCoefs(ed.peq, sr) : eqCoefs(ed.eq, sr);
-const paramsChanged = () => ed.specOps.length > 0 || eqActive() || !!ed.place || fxOn() || ed.maxDb > 0 || !!ed.clean || ed.speed !== 1 || ed.stretch !== 1 || ed.semis !== 0 || ed.gain !== 0 || ed.fadeIn > 0 || ed.fadeOut > 0 || ed.reverse || ed.normalize;
+const paramsChanged = () => ed.specOps.length > 0 || eqActive() || !!ed.place || fxOn() || ed.width !== 100 || ed.maxDb > 0 || !!ed.clean || ed.speed !== 1 || ed.stretch !== 1 || ed.semis !== 0 || ed.gain !== 0 || ed.fadeIn > 0 || ed.fadeOut > 0 || ed.reverse || ed.normalize;
 const isEdited = () => !!ed.buf && (cutSel() || paramsChanged() || !!(current && current.isPart));
 const srcDur = () => ed.buf ? ed.buf.duration : (player.duration || 0);
 
@@ -1352,7 +1361,7 @@ async function editLongPart() {
     }
     busyDone('part');
     const name = `${baseOf(r.name)} [${hms(a)} to ${hms(b)}].wav`;
-    const p = await sb.writeEdit(name, encodeWav(chans, sr, nc));
+    const p = await sb.writeEdit(name, (await finish('wav', chans, sr)).wav);
     const f = await sb.openQuick(p); if (!f) throw new Error('the part could not be opened');
     const part = tempRecord(f); part.origPath = r.path; part.isPart = true; part.partOf = r;
     sel = -1; current = part; render();
@@ -1366,6 +1375,7 @@ function backToLong() {
 }
 
 async function load(r, play) {
+  renderSeq++; stopSlow(); ed.rendering = false;
   busyDone('open', 'wave', 'video', 'part', 'edit', 'af');
   longDoc = null; document.body.classList.remove('longmode');
   document.body.classList.toggle('partmode', !!r.isPart); $('#editPart').textContent = r.isPart ? '← Whole recording' : 'Edit this part';
@@ -1382,7 +1392,7 @@ async function load(r, play) {
   document.body.classList.toggle('midimode', isMidiRec(r));
   closeVideo();
   drawWave(); drawResult(); updateClip();
-  if (isMidiRec(r)) { loadMidi(r, play, t); return; }
+  if (isMidiRec(r)) { updateAvg(); loadMidi(r, play, t); return; }
   if (isVideoExt(r.ext) || (r.ext === 'webm' && r.meta && r.meta.video)) { loadVideo(r, play, t); return; }
   if (blobUrl) { URL.revokeObjectURL(blobUrl); blobUrl = null; }
   let aiffBuf = null;
@@ -1506,8 +1516,9 @@ async function loadVideo(r, play, t) {
   peaks = computeOverview(ab);
   // play the soundtrack from memory (every video format, even uncompressed sound in MOV)
   const chs = []; for (let c = 0; c < ab.numberOfChannels; c++) chs.push(ab.getChannelData(c));
+  const { wav } = await finish('wav', chs, ab.sampleRate, null, true); if (t !== loadToken) return;
   if (blobUrl) URL.revokeObjectURL(blobUrl);
-  blobUrl = URL.createObjectURL(new Blob([encodeWav(chs, ab.sampleRate, ab.numberOfChannels)], { type: 'audio/wav' }));
+  blobUrl = URL.createObjectURL(new Blob([wav], { type: 'audio/wav' }));
   const pos = player.currentTime || 0, wasPlaying = !player.paused || (play && player.error);
   videoEarly = false;
   player.src = blobUrl; player.loop = $('#loop').checked;
@@ -1663,7 +1674,7 @@ async function midiEngine() {
     const mod = await import('./vendor/spessasynth/spessasynth.mjs');
     await c.audioWorklet.addModule('vendor/spessasynth/spessasynth_processor.min.js');
     const synth = new mod.WorkletSynthesizer(c);
-    midiDelay = makeDelay(c); synth.connect(midiDelay.input); midiDelay.output.connect(bus); midiDelay.set();
+    midiDelay = makeDelay(c); synth.connect(midiDelay.input); midiWidth = makeWidth(c); midiWidth.set(midiWidthPct / 100); midiDelay.output.connect(midiWidth.input); midiWidth.output.connect(bus); midiDelay.set();
     await synth.isReady;
     await loadMidiBank(synth, midiBankPath);
     synth.eventHandler.addEvent('presetListChange', 'sonalogue', () => buildMidiPanel());
@@ -1961,7 +1972,7 @@ function syncFxUi() {
   const m = midiOn();
   $('#mpRev').value = $('#mpRevN').value = m ? midiRev : ed.fxRev;
   $('#mpCho').value = $('#mpChoN').value = m ? midiCho : ed.fxCho;
-  syncDelayUi();
+  syncDelayUi(); syncWidth(); syncStations();
 }
 /* ---------- Delay: echoes after the synth, in time with the song or in milliseconds ---------- */
 const dly = { mix: 0, fb: 35, ms: 350, sync: '1/8d' };
@@ -1992,7 +2003,7 @@ function syncDelayUi() {
   $('#mpDlyMs').title = d.sync in DLY_BEATS ? `${Math.round(sec * 1000)} ms at ${bpm} BPM${!midiOn() && !(current && current.bpm) ? ' (this sound has no known BPM, so 120 is used)' : ''}. Type a number to set the time yourself.` : 'Time between echoes, in milliseconds';
 }
 const setDelay = o => {
-  if (midiOn()) { Object.assign(dly, o); syncDelayUi(); if (midiDelay) midiDelay.set(); saveSession(); }
+  if (midiOn()) { Object.assign(dly, o); syncDelayUi(); syncStations(); if (midiDelay) midiDelay.set(); saveSession(); }
   else { ed.fxDly = { ...ed.fxDly, ...o }; syncDelayUi(); changed(); }
 };
 $('#mpDly').oninput = $('#mpDlyN').onchange = e => setDelay({ mix: clamp(Math.round(+e.target.value || 0), 0, 100) });
@@ -2026,7 +2037,7 @@ async function renderMidiAudio(r, onProgress) {
   const mod = await import('./vendor/spessasynth/spessasynth.mjs');
   await oc.audioWorklet.addModule('vendor/spessasynth/spessasynth_processor.min.js');
   const synth = new mod.WorkletSynthesizer(oc);
-  const d = makeDelay(oc); synth.connect(d.input); d.output.connect(oc.destination); d.set();
+  const d = makeDelay(oc); synth.connect(d.input); const wd = makeWidth(oc, true); wd.set(midiWidthPct / 100); d.output.connect(wd.input); wd.output.connect(oc.destination); d.set();
   for (let t = 1; t < total - 0.5; t += 1) oc.suspend(t).then(() => { if (onProgress) onProgress(t / total); oc.resume(); });
   await synth.startOfflineRender({ midiSequence: song, snapshot, soundBankList: [{ soundBankBuffer: bank, bankOffset: 0 }], loopCount: 0, sequencerOptions: { skipToFirstNoteOn: false, initialPlaybackRate: midiRate } });
   // the snapshot carries instruments and mutes; transpose, the wheels and the effect sends are set again on the render synth
@@ -2241,7 +2252,7 @@ function updateTime() {
   $('#learnNoise').disabled = !hasSel() || !ed.buf;
   let s = fmtClock(player.currentTime) + ' / ' + fmtClock(srcDur());
   if (hasSel()) s += ` · <b>Selection ${ed.selA.toFixed(3)}s to ${ed.selB.toFixed(3)}s (${(ed.selB - ed.selA).toFixed(3)}s)</b>` + (videoDoc ? ' · fixes apply only here, the video keeps its length' : '');
-  $('#np-time').innerHTML = s;
+  $('#np-time').innerHTML = `<span>${s}</span><span class="d" title="${esc($('#np-dir').title || $('#np-dir').textContent)}">${esc($('#np-dir').textContent)}</span>`;
 }
 // the name a person reads for a file type: MIDI, not MID
 function extLabel(x) { return /^midi?$/i.test(x) ? 'MIDI' : String(x).toUpperCase(); }
@@ -2587,16 +2598,90 @@ function toggleEq() {
 $('#eqBtn').onclick = toggleEq;
 // the EQ button in the Tone and space station opens the same EQ, on the spectrum
 $('#eqGo').onclick = () => { toggleEq(); syncStations(); };
-// a station whose controls are changing the sound gets a lit number
+// a station that is changing the sound gets a lit number and says what it is doing, even when it is closed
+const CLEAN_WORD = { noise: 'Less noise', hiss: 'No hiss', hum: 'No hum', rumble: 'No rumble', voice: 'Voice', room: 'Less room', auto: 'Auto Fix' };
 function syncStations() {
-  const live = {
-    clean: !!ed.clean || ed.specOps.length > 0,
-    time: ed.speed !== 1 || ed.semis !== 0 || ed.stretch !== 1 || ed.reverse,
-    tone: eqActive() || !!ed.place || fxOn(),
-    level: ed.gain !== 0 || ed.fadeIn > 0 || ed.fadeOut > 0 || ed.normalize || ed.maxDb > 0,
+  const sg = (v, u) => (v > 0 ? '+' : '') + +v.toFixed(1) + u, m = midiOn(), w = widthNow(), d = dlyNow(), fx = [];
+  if (!m && eqActive()) fx.push('EQ');
+  if (w !== 100) fx.push(widthWord(w));
+  if (!m && ed.place) fx.push(PLACES[ed.place].label.replace(/\s*\(.*\)/, ''));
+  if (m ? midiRev : ed.fxRev) fx.push('Reverb'); if (m ? midiCho : ed.fxCho) fx.push('Chorus'); if (d.mix > 0) fx.push('Delay');
+  const says = {
+    clean: [ed.clean && CLEAN_WORD[ed.clean], ed.specOps.length && (ed.specOps.every(o => o.action === 'declick') ? 'Declicked' : 'Repaired')],
+    time: [ed.speed !== 1 && +ed.speed.toFixed(2) + 'x', ed.stretch !== 1 && 'Stretch ' + +ed.stretch.toFixed(1) + 'x', Math.abs(ed.semis) > 0.04 && sg(ed.semis, ' st'), ed.tape && ed.speed !== 1 && 'Tape', ed.reverse && 'Reversed'],
+    tone: fx,
+    level: [ed.gain !== 0 && sg(ed.gain, ' dB'), ed.normalize && 'Normalized', ed.maxDb > 0 && 'Max +' + ed.maxDb + ' dB', (ed.fadeIn > 0 || ed.fadeOut > 0) && 'Fades'],
   };
-  for (const [k, on] of Object.entries(live)) { const el = $('#st-' + k); if (el) { el.classList.toggle('live', !!on); el.title = on ? 'Changing your sound' : ''; } }
-  $('#eqGo').classList.toggle('on', $('#eqBtn').classList.contains('on'));
+  for (const [k, list] of Object.entries(says)) {
+    const el = $('#st-' + k), q = el.querySelector('.st-q'), on = list.filter(Boolean);
+    el.classList.toggle('live', on.length > 0); q.textContent = on.length ? on.join(' · ') : q.dataset.idle;
+  }
+  $('#eqGo').classList.toggle('on', ed.eqOn);
+  if (document.body.classList.contains('eqopen') !== !!ed.eqOn) {
+    document.body.classList.toggle('eqopen', !!ed.eqOn);
+    if (hidden.has('spec')) requestAnimationFrame(() => dispatchEvent(new Event('resize')));   // a hidden spectrum just came back, or left: new sizes
+  }
+  if (!sliding) { $('#dlyMore').classList.toggle('off', d.mix === 0); $('.strGroup').classList.toggle('off', ed.stretch === 1); }
+  for (const id of ['#learnNoise', '#nrProf']) $(id).classList.toggle('nooff', !['noise', 'hiss', 'voice'].includes(ed.clean) && !ed.noise);
+}
+// while you hold a slider, nothing else appears or leaves; it happens when you let go
+let sliding = false;
+addEventListener('pointerdown', e => { if (e.target.type === 'range') sliding = true; }, true);
+for (const ev of ['pointerup', 'pointercancel', 'blur']) addEventListener(ev, () => { if (sliding) { sliding = false; syncStations(); } }, true);
+/* Which boxes are open. Remembered between sessions. */
+const ST_KEYS = ['clean', 'time', 'tone', 'level'];
+let stOpen = new Set(['clean']), hidden = new Set();
+function syncLayout() {
+  for (const k of ST_KEYS) { $('#st-' + k).setAttribute('aria-expanded', stOpen.has(k)); $('#pn-' + k).classList.toggle('open', stOpen.has(k)); }
+  for (const [k, id] of [['side', '#vwSide'], ['spec', '#vwSpec'], ['edit', '#vwEdit']]) { document.body.classList.toggle('no' + k, hidden.has(k)); $(id).checked = !hidden.has(k); }
+  dispatchEvent(new Event('resize'));   // the list, the map, the wave and the spectrum take their new sizes
+}
+function toggleStation(k) { stOpen.has(k) ? stOpen.delete(k) : stOpen.add(k); syncLayout(); saveSession(); }
+function showPart(k, on) {
+  if (on === !hidden.has(k)) return;
+  on ? hidden.delete(k) : hidden.add(k);
+  if (k === 'side') { colW.name = Math.max(160, colW.name + (on ? -sideW : sideW)); applyCols(); }   // the names use the freed room
+  syncLayout(); saveSession();
+}
+for (const k of ST_KEYS) $('#st-' + k).onclick = () => toggleStation(k);
+$('#vwSide').onchange = e => showPart('side', e.target.checked);
+$('#vwSpec').onchange = e => showPart('spec', e.target.checked);
+$('#vwEdit').onchange = e => showPart('edit', e.target.checked);
+$('#vwAll').onclick = () => { for (const k of [...hidden]) showPart(k, true); if (!showWaves) setWaves(true, true); syncLayout(); saveSession(); };
+const viewMenu = on => { $('#viewMenu').classList.toggle('show', on); $('#viewBtn').setAttribute('aria-expanded', on); };
+$('#viewBtn').onclick = e => { e.stopPropagation(); viewMenu(!$('#viewMenu').classList.contains('show')); };
+document.addEventListener('mousedown', e => { if (!e.target.closest('#viewMenu,#viewBtn')) viewMenu(false); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#viewMenu').classList.contains('show')) { viewMenu(false); $('#viewBtn').focus(); e.stopPropagation(); } }, true);
+
+/* Stereo width: Mono, Stereo, Wide, Surround, or anywhere in between. On a sound it is part of your edit; on a MIDI file it is live. */
+let midiWidthPct = 100, midiWidth = null;
+const widthNow = () => midiOn() ? midiWidthPct : ed.width;
+const widthWord = (w, file) => { const t = w === 0 ? 'Mono' : w < 100 ? `Narrow ${w}%` : w >= 185 ? 'Surround' : w === 150 ? 'Wide' : `Wide ${w}%`; return file ? t.toLowerCase() : t; };
+function syncWidth() {
+  const w = widthNow(); $('#wdR').value = $('#wdN').value = w;
+  for (const b of $('#wdSeg').children) b.classList.toggle('on', +b.dataset.w === w);
+}
+function setWidth(v) {
+  v = clamp(Math.round(+v), 0, 200) || 0; if (Math.abs(v - 100) <= 2) v = 100;
+  if (midiOn()) { midiWidthPct = v; if (midiWidth) midiWidth.set(v / 100); syncWidth(); syncStations(); saveSession(); }
+  else { ed.width = v; changed(); }
+}
+$('#wdR').oninput = e => setWidth(e.target.value);
+$('#wdN').onchange = e => setWidth(e.target.value === '' ? 100 : e.target.value);
+$('#wdR').ondblclick = () => setWidth(100);
+$('#wdSeg').onclick = e => { const b = e.target.closest('button'); if (b) setWidth(b.dataset.w); };
+// the phase meter: how alike left and right are right now (+1 the same, 0 unrelated, -1 opposite)
+let phA = null, phB = null, phV = 1; const phL = new Float32Array(2048), phR = new Float32Array(2048);
+function drawPhase() {
+  if (!phA || !stOpen.has('tone')) return;
+  const el = $('#phase'), on = isPlaying();
+  if (on) {
+    phA.getFloatTimeDomainData(phL); phB.getFloatTimeDomainData(phR);
+    let ab = 0, aa = 0, bb = 0; for (let i = 0; i < 2048; i++) { ab += phL[i] * phR[i]; aa += phL[i] * phL[i]; bb += phR[i] * phR[i]; }
+    if (aa + bb > 1e-6) phV += ((aa > 1e-9 && bb > 1e-9 ? ab / Math.sqrt(aa * bb) : 0) - phV) * 0.15;
+    el.querySelector('b').style.left = (50 + 50 * phV).toFixed(1) + '%';
+  }
+  el.classList.toggle('live', on);
 }
 $('#eqFlat').onclick = () => { if (ed.eqMode === 'param') ed.peq = PEQ_DEFAULT(); else ed.eq = EQ_BANDS.map(() => 0); eqChanged(); };
 $('#eqMode').onclick = e => { const b = e.target.closest('button'); if (b) setEqMode(b.dataset.q); };
@@ -2657,14 +2742,13 @@ function syncControls() {
   $('#grainR').value = $('#grainN').value = dreamy ? ed.blur : ed.grain; $('#sprayR').value = $('#sprayN').value = ed.spray;
   $('#sprayCtl').classList.toggle('off', dreamy);
   $('#sizeCtl').title = dreamy ? 'Blur: how long each blended slice is. Short keeps more detail, long melts it into a cloud. Double-click for 250 ms' : 'Grain size: small grains stay close to the original, big grains sound smooth. Double-click for 120 ms';
-  $('.strGroup').classList.toggle('off', ed.stretch === 1);
   pitchR.value = Math.round(ed.semis); pitchN.value = +ed.semis.toFixed(1);
   gainR.value = clamp(ed.gain, -24, 24); gainN.value = ed.gain;
   $('#tape').checked = ed.tape; $('#reverse').checked = ed.reverse; $('#normalize').checked = ed.normalize;
   $('#fadeIn').value = ed.fadeIn; $('#fadeOut').value = ed.fadeOut;
   $('#pitchCtl').classList.toggle('off', ed.tape);
   $('#nrR').value = ed.nr; $('#nrN').value = ed.nr; $('#cleanSel').value = ed.clean;
-  syncStations(); syncFxUi();
+  syncFxUi();
   $('#nrCtl').classList.toggle('off', !ed.clean || ed.clean === 'hum' || ed.clean === 'rumble');
   $('#maxR').value = ed.maxDb; $('#maxN').value = ed.maxDb; $('#ceilN').value = ed.ceiling;
   $('#placeSel').value = ed.place; $('#placeR').value = Math.round(ed.placeAmt * 100); $('#placeAmtCtl').classList.toggle('off', !ed.place);
@@ -2734,7 +2818,7 @@ $('#learnNoise').onclick = async () => {
 };
 $('#resetEdit').onclick = () => { resetEdit(true); };
 function resetEdit(rerender) {
-  Object.assign(ed, { selA: 0, selB: 0, fxRev: 0, fxCho: 0, fxDly: { mix: 0, fb: 35, ms: 350, sync: '1/8d' }, speed: 1, stretch: 1, semis: 0, tape: ed.tape, gain: 0, fadeIn: 0, fadeOut: 0, reverse: false, normalize: false, nr: 0, noise: null, clean: '', cleanAuto: null, af: false, afReport: '', declicked: null, cleanNote: '', maxDb: 0, place: '', placeAmt: 1, eq: EQ_BANDS.map(() => 0), peq: PEQ_DEFAULT() });
+  Object.assign(ed, { selA: 0, selB: 0, width: 100, fxRev: 0, fxCho: 0, fxDly: { mix: 0, fb: 35, ms: 350, sync: '1/8d' }, speed: 1, stretch: 1, semis: 0, tape: ed.tape, gain: 0, fadeIn: 0, fadeOut: 0, reverse: false, normalize: false, nr: 0, noise: null, clean: '', cleanAuto: null, af: false, afReport: '', declicked: null, cleanNote: '', maxDb: 0, place: '', placeAmt: 1, eq: EQ_BANDS.map(() => 0), peq: PEQ_DEFAULT() });
   if (ed.tape) ed.semis = 0;
   // spectral fixes go too: back to the sound as it was loaded
   if (ed.specOps.length && ed.orig) { ed.buf = ed.orig; waveCache = null; }
@@ -2882,93 +2966,118 @@ function processInWorker(msg) {
   const id = ++jobId;
   return new Promise((res, rej) => { pending.set(id, { res, rej }); getWorker().postMessage({ id, ...msg }, msg.channels.map(c => c.buffer)); });
 }
+// The slow part (clean, stretch, speed, pitch) runs in its own worker. When you move a control again
+// before it is done, that job is stopped at once instead of making the new one wait behind it.
+let slowW = null, slowJob = null;
+function stopSlow() { if (slowJob) { slowJob.rej(new Error('stopped')); slowJob = null; if (slowW) { slowW.terminate(); slowW = null; } } }
+function slowStage(sig, msg) {
+  if (slowJob && slowJob.sig === sig) return slowJob.promise;    // already being worked out: wait for it
+  stopSlow();
+  if (!slowW) slowW = new Worker('edit-worker.js', { type: 'module' });
+  const job = slowJob = { sig };
+  job.promise = new Promise((res, rej) => { job.res = res; job.rej = rej; });
+  const end = f => { if (slowJob === job) slowJob = null; f(); };
+  slowW.onmessage = e => { if (e.data.progress != null) { if (slowJob === job) busySet('edit', e.data.progress); return; } end(() => e.data.error ? job.rej(new Error(e.data.error)) : job.res(e.data)); };
+  slowW.onerror = e => { slowW = null; end(() => job.rej(new Error(e.message || 'the sound engine stopped'))); };
+  slowW.postMessage({ id: 0, ...msg }, msg.channels.map(c => c.buffer));
+  return job.promise;
+}
+// The quick part (EQ, level, limiter, WAV) has its own worker too, so the window never freezes.
+let finW = null, finId = 0; const finWait = new Map();
+function finish(cmd, channels, sr, more, keep) {
+  if (!finW) {
+    finW = new Worker('finish-worker.mjs', { type: 'module' });
+    finW.onmessage = e => { const p = finWait.get(e.data.id); if (p) { finWait.delete(e.data.id); e.data.error ? p.rej(new Error(e.data.error)) : p.res(e.data); } };
+    finW.onerror = e => { finW = null; for (const p of finWait.values()) p.rej(new Error(e.message || 'the sound engine stopped')); finWait.clear(); };
+  }
+  const id = ++finId;
+  return new Promise((res, rej) => { finWait.set(id, { res, rej }); finW.postMessage({ id, cmd, channels, sr, ...more }, keep ? [] : channels.map(c => c.buffer)); });
+}
+let renderSeq = 0;
 async function renderEdit(autoPlay, live) {
-  const t = loadToken, r = current;
-  if (!r || !ed.buf) { ed.out = ed.outBuf = ed.path = null; updateClip(); drawResult(); return; }
-  if (!isEdited()) { handBackToOriginal(); ed.out = ed.outBuf = ed.path = null; updateClip(); drawResult(); updateAvg(); prepSelClip(); return; }
-  const sr = ed.buf.sampleRate;
+  const my = ++renderSeq, t = loadToken, r = current;
+  const old = () => my !== renderSeq || t !== loadToken || !ed.buf;     // a newer change, or another sound, took over
+  const idle = () => { stopSlow(); ed.rendering = false; busyDone('edit'); };
+  if (!r || !ed.buf) { idle(); ed.out = ed.outBuf = ed.path = null; updateClip(); drawResult(); return; }
+  if (!isEdited()) { idle(); handBackToOriginal(); ed.out = ed.outBuf = ed.path = null; updateClip(); drawResult(); updateAvg(); prepSelClip(); return; }
+  const src = ed.buf, sr = src.sampleRate;
   const a = hasSel() ? Math.floor(ed.selA * sr) : 0;
-  const b = hasSel() ? Math.ceil(ed.selB * sr) : ed.buf.length;
-  const channels = [];
-  for (let c = 0; c < ed.buf.numberOfChannels; c++) channels.push(ed.buf.getChannelData(c).slice(a, b));
-  const settings = { speed: ed.speed, stretch: ed.stretch > 1 ? { factor: ed.stretch, style: ed.strStyle, grainMs: ed.grain, blurMs: ed.blur, spray: ed.spray / 100 } : null, semis: ed.tape ? 0 : ed.semis, tape: ed.tape, reverse: ed.reverse, clean: ed.clean ? { mode: ed.clean, strength: ed.nr / 100, ...(ed.clean === 'auto' ? ed.cleanAuto : null) } : null, noiseId: ed.noise ? ed.noiseId : 0 };
-  const preSigOf = () => JSON.stringify([current && current.path, hasSel() ? Math.floor(ed.selA * sr) : 0, hasSel() ? Math.ceil(ed.selB * sr) : ed.buf.length, ed.speed, ed.stretch, ed.strStyle, ed.grain, ed.blur, ed.spray, ed.tape ? 0 : ed.semis, ed.tape, ed.reverse, ed.clean, ed.clean === 'auto' ? ed.cleanAuto : 0, ed.nr, ed.noise ? ed.noiseId : 0, ed.place, ed.placeAmt, ed.specVer]);
-  const sigOf = () => preSigOf() + JSON.stringify([ed.gain, ed.fadeIn, ed.fadeOut, ed.normalize, ed.maxDb, ed.ceiling, eqActive() ? [ed.eqMode, eqSetting()] : 0]);
-  const preSig = preSigOf();
-  // where playback is now, so a live EQ change can carry on from the same spot
-  const swapPos = !live ? -1 : eSrc ? editPos() : (!player.paused && !cutSel() && ed.speed === 1 && ed.stretch === 1 && !ed.reverse ? player.currentTime : -1);
+  const b = hasSel() ? Math.ceil(ed.selB * sr) : src.length;
+  const cut = () => { const o = []; for (let c = 0; c < src.numberOfChannels; c++) o.push(src.getChannelData(c).slice(a, b)); return o; };
+  const slow = ed.speed !== 1 || ed.stretch > 1 || (!ed.tape && ed.semis !== 0) || ed.reverse || !!ed.clean;
+  const sig = JSON.stringify([r.path, a, b, ed.speed, ed.stretch, ed.stretch > 1 ? [ed.strStyle, ed.grain, ed.blur, ed.spray] : 0, ed.tape ? 0 : ed.semis, ed.tape, ed.reverse, ed.clean, ed.clean === 'auto' ? ed.cleanAuto : 0, ed.clean ? ed.nr : 0, ed.noise ? ed.noiseId : 0, ed.place, ed.place ? ed.placeAmt : 0, ed.specVer]);
+  ed.rendering = true; updateClip();
+  const fail = (what, e) => { if (my === renderSeq) { ed.rendering = false; busyDone('edit'); setStatus(what + ': ' + (e && e.message || e)); updateClip(); } };
   let out;
-  if (ed.stage && ed.stage.sig === preSig) out = ed.stage.out.map(c => c.slice()); // only the EQ or the level changed: skip the slow part
+  if ((slow || ed.place) && ed.stage && ed.stage.sig === sig) out = ed.stage.out.map(c => c.slice());   // only the tone or the level changed: skip the slow part
   else {
-  ed.rendering = true; updateClip(); busySet('edit', null);
-  let cleanInfo = {};
-  try { const res = await processInWorker({ channels, sampleRate: sr, ...settings, profile: ed.noise }); out = res.channels; cleanInfo = res.info || {}; }
-  catch (e) { ed.rendering = false; busyDone('edit'); setStatus('Processing failed: ' + e.message); updateClip(); return; }
-  if (t !== loadToken || !ed.buf || preSig !== preSigOf()) return;
-  ed.cleanNote = cleanInfo.t60 ? `the room rings about ${cleanInfo.t60.toFixed(1)} s, its echo is taken down` : cleanInfo.humHz ? `hum at ${cleanInfo.humHz} Hz removed (${cleanInfo.notches} overtones)` : cleanInfo.humHz === 0 ? 'no hum found' : '';
-  // place it: room, wall, device or distance
-  if (ed.place) {
-    try { out = await placeIt(out, sr, ed.place, ed.placeAmt); }
-    catch (e) { setStatus('Could not place the sound: ' + e.message); }
-    if (t !== loadToken || !ed.buf || preSig !== preSigOf()) return;
+    ed.stage = null;
+    if (slow) {
+      busySet('edit', null);
+      let res;
+      try {
+        res = await slowStage(sig, { channels: cut(), sampleRate: sr, speed: ed.speed, semis: ed.tape ? 0 : ed.semis, tape: ed.tape, reverse: ed.reverse, profile: ed.noise,
+          stretch: ed.stretch > 1 ? { factor: ed.stretch, style: ed.strStyle, grainMs: ed.grain, blurMs: ed.blur, spray: ed.spray / 100 } : null,
+          clean: ed.clean ? { mode: ed.clean, strength: ed.nr / 100, ...(ed.clean === 'auto' ? ed.cleanAuto : null) } : null });
+      } catch (e) { fail('Processing failed', e); return; }
+      if (old()) return;
+      out = res.channels; const ci = res.info || {};
+      ed.cleanNote = ci.t60 ? `the room rings about ${ci.t60.toFixed(1)} s, its echo is taken down` : ci.humHz ? `hum at ${ci.humHz} Hz removed (${ci.notches} overtones)` : ci.humHz === 0 ? 'no hum found' : '';
+    } else { stopSlow(); out = cut(); ed.cleanNote = ''; }
+    // place it: room, wall, device or distance
+    if (ed.place) {
+      try { out = await placeIt(out, sr, ed.place, ed.placeAmt); } catch (e) { setStatus('Could not place the sound: ' + e.message); }
+      if (old()) return;
+    }
+    if (slow || ed.place) ed.stage = { sig, out: out.map(c => c.slice()) };
   }
-  ed.stage = { sig: preSig, out: out.map(c => c.slice()) };
-  }
-  // graphic EQ
-  if (eqActive()) applyCoefs(out, curCoefs(sr));
-  // reverb, chorus, delay (tails kept after the end)
-  if (fxOn()) {
-    const seq = ++fxSeq;
-    const n0 = out[0].length;
-    try { out = await fxIt(out, sr, { rev: ed.fxRev, cho: ed.fxCho, dly: { mix: ed.fxDly.mix, fb: ed.fxDly.fb, sec: fxDelaySec() } }); }
-    catch (e) { setStatus('Could not add the effects: ' + e.message); }
-    if (videoDoc) out = out.map(c => c.length > n0 ? c.slice(0, n0) : c);   // a video keeps its length
-    if (seq !== fxSeq || t !== loadToken || !ed.buf || preSig !== preSigOf()) return;
-  }
-  // volume, normalize, fades
-  const len = out[0].length;
-  let peak = 0;
-  for (const ch of out) for (let i = 0; i < len; i++) { const v = Math.abs(ch[i]); if (v > peak) peak = v; }
-  let g = Math.pow(10, ed.gain / 20);
-  if (ed.normalize && peak > 0) g *= Math.pow(10, -0.3 / 20) / peak;
-  if (g !== 1) for (const ch of out) for (let i = 0; i < len; i++) ch[i] *= g;
-  // maximizer: louder, with a look-ahead limiter holding every peak under the ceiling
-  ed.limitDb = 0;
-  if (ed.maxDb > 0) { const m = maximize(out, sr, ed.maxDb, ed.ceiling); ed.limitDb = m.reductionDb; }
-  const minFade = cutSel() ? Math.round(0.002 * sr) : 0; // tiny fades avoid clicks at cut points
-  const fi = Math.min(len, Math.max(minFade, Math.round(ed.fadeIn / 1000 * sr)));
-  const fo = Math.min(len, Math.max(minFade, Math.round(ed.fadeOut / 1000 * sr)));
-  if (fi || fo) for (const ch of out) {
-    for (let i = 0; i < fi; i++) ch[i] *= i / fi;
-    for (let i = Math.max(fi, len - fo); i < len; i++) ch[i] *= (len - 1 - i) / fo;
-  }
+  const n0 = out[0].length, keepLen = () => { if (videoDoc) out = out.map(c => c.length > n0 ? c.slice(0, n0) : c); };   // a video keeps its length
+  let coefs = eqActive() ? curCoefs(sr) : [];
+  try {
+    if (fxOn() || ed.width !== 100) {
+      if (coefs.length) { out = (await finish('eq', out, sr, { coefs })).channels; coefs = []; if (old()) return; }
+      // reverb, chorus, delay (tails kept after the end), then the stereo width
+      if (fxOn()) { out = await fxIt(out, sr, { rev: ed.fxRev, cho: ed.fxCho, dly: { mix: ed.fxDly.mix, fb: ed.fxDly.fb, sec: fxDelaySec() } }); if (old()) return; keepLen(); }
+      if (ed.width !== 100) { out = await widthIt(out, sr, ed.width / 100, !!videoDoc); if (old()) return; }
+    }
+    // EQ, volume, normalize, maximizer, fades
+    const tiny = cutSel() ? Math.round(0.002 * sr) : 0;                 // tiny fades avoid clicks at cut points
+    const res = await finish('level', out, sr, { coefs, opts: { gain: ed.gain, normalize: ed.normalize, maxDb: ed.maxDb, ceiling: ed.ceiling, fadeIn: Math.max(tiny, Math.round(ed.fadeIn / 1000 * sr)), fadeOut: Math.max(tiny, Math.round(ed.fadeOut / 1000 * sr)) } });
+    if (old()) return;
+    out = res.channels; ed.limitDb = res.info.limitDb; ed.outPeak = res.peak;
+  } catch (e) { fail('Processing failed', e); return; }
   // a video with a selection: only that part is fixed; it goes back into the whole soundtrack with short blends at the edges
   if (videoDoc && hasSel()) {
-    const full = [], n = Math.min(len, ed.buf.length - a), xf = Math.max(1, Math.min(Math.round(0.01 * sr), Math.floor(n / 4)));
-    for (let c = 0; c < out.length; c++) {
-      const o = ed.buf.getChannelData(Math.min(c, ed.buf.numberOfChannels - 1)).slice(), e = out[c];
+    const full = [], n = Math.min(out[0].length, src.length - a), xf = Math.max(1, Math.min(Math.round(0.01 * sr), Math.floor(n / 4)));
+    for (let c = 0; c < Math.max(out.length, src.numberOfChannels); c++) {
+      const o = src.getChannelData(Math.min(c, src.numberOfChannels - 1)).slice(), e = out[Math.min(c, out.length - 1)];
       for (let i = 0; i < n; i++) { const w = i < xf ? i / xf : i > n - 1 - xf ? (n - 1 - i) / xf : 1; o[a + i] = o[a + i] * (1 - w) + e[i] * w; }
       full.push(o);
     }
     out = full;
+    ed.outPeak = 0; for (const ch of out) for (let i = 0; i < ch.length; i++) { const v = Math.abs(ch[i]); if (v > ed.outPeak) ed.outPeak = v; }
   }
-  const olen = out[0].length;
-  ed.outPeak = 0; for (const ch of out) for (let i = 0; i < olen; i++) { const v = Math.abs(ch[i]); if (v > ed.outPeak) ed.outPeak = v; }
-  ed.out = out;
-  const ob = ac().createBuffer(out.length, olen, sr);
+  const ob = ac().createBuffer(out.length, out[0].length, sr);
   out.forEach((ch, c) => ob.copyToChannel(ch, c));
+  // where the sound is now, in the original's time, so a change while it plays carries on from the same spot
+  let at = -1;
+  if (eSrc && eMap) { const o = editPos(); at = eMap.rev ? -1 : eMap.a + o * eMap.k; } else if (!player.paused) at = player.currentTime;
+  ed.out = out.map((_, c) => ob.getChannelData(c)); out = null;         // one copy in memory, not two
   ed.outBuf = ob;
   ed.name = editName(r);
   ed.path = null;
   ed.rendering = false; busyDone('edit');
   rwaveCache = null;
   updateClip(); drawResult(); updateAvg();
-  if (swapPos >= 0 && swapPos < ob.duration) playEdit(swapPos);
+  const go = at >= 0 && (live || autoPlay) ? srcToOut(at) : -1;
+  if (go >= 0 && go < ob.duration - 0.05) playEdit(Math.max(go, 0.0001));
   else if (ed.previewAt >= 0) { const o = srcToOut(ed.previewAt); ed.previewAt = -1; if (o >= 0 && o < ob.duration) playEdit(Math.max(o, 0.0001)); }
-  else if (autoPlay && $('#autoplay').checked) playEdit();
+  else if (autoPlay && !live && $('#autoplay').checked) playEdit();
   // write the WAV so it is ready to drag
   try {
-    const p = await sb.writeEdit(ed.name, encodeWav(out, sr, out.length));
+    const { wav } = await finish('wav', ed.out, sr, null, true);
+    if (ed.outBuf !== ob) return;
+    const p = await sb.writeEdit(ed.name, wav);
     if (ed.outBuf === ob) { ed.path = p; updateClip(); }
   } catch (e) { setStatus('Could not prepare the file: ' + e.message); }
   prepSelClip();
@@ -2988,7 +3097,7 @@ function prepSelClip() {
     const chs = src.map(ch => { const o = ch.slice(a, b); for (let i = 0; i < fade; i++) { o[i] *= i / fade; o[o.length - 1 - i] *= i / fade; } return o; });
     const t = s => { const m = Math.floor(s / 60), x = s - m * 60; return (m ? m + 'm' : '') + x.toFixed(1) + 's'; };
     const name = `${baseOf(current.name)} [${ed.out ? 'fixed ' : ''}${t(ed.selA)} to ${t(ed.selB)}].wav`;
-    try { const p = await sb.writeEdit(name, encodeWav(chs, sr, chs.length)); if (selSig() === sig) { selClip.path = p; } }
+    try { const p = await sb.writeEdit(name, (await finish('wav', chs, sr)).wav); if (selSig() === sig) { selClip.path = p; } }
     catch (e) { setStatus('Could not prepare the selection: ' + e.message); }
   }, 150);
 }
@@ -3008,6 +3117,7 @@ function editName(r) {
   if (ed.fxRev > 0) parts.push('reverb ' + ed.fxRev + '%');
   if (ed.fxCho > 0) parts.push('chorus');
   if (ed.fxDly.mix > 0) parts.push('delay');
+  if (ed.width !== 100) parts.push(widthWord(ed.width, true));
   if (ed.place) parts.push(PLACES[ed.place].label.replace(/\s*\(.*\)/, '').toLowerCase() + (ed.placeAmt < 1 ? ' ' + Math.round(ed.placeAmt * 100) + '%' : ''));
   if (ed.maxDb > 0 && !ed.af) parts.push('max+' + ed.maxDb + 'dB');
   if (ed.gain) parts.push((ed.gain > 0 ? '+' : '') + ed.gain + 'dB');
@@ -3015,23 +3125,6 @@ function editName(r) {
   if (!parts.length && r.isPart && !isCut) return `${base}.wav`;   // a part of a long recording, as it is
   if (!parts.length) parts.push(isCut ? 'cut' : 'edit');
   return `${base} [${parts.join(' ')}].wav`;
-}
-function encodeWav(chs, sr, nch) {
-  const len = chs[0].length, bps = 3, block = nch * bps, data = len * block;
-  const ab = new ArrayBuffer(44 + data), v = new DataView(ab);
-  const w = (o, s) => { for (let i = 0; i < 4; i++) v.setUint8(o + i, s.charCodeAt(i)); };
-  w(0, 'RIFF'); v.setUint32(4, 36 + data, true); w(8, 'WAVE'); w(12, 'fmt ');
-  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, nch, true); v.setUint32(24, sr, true);
-  v.setUint32(28, sr * block, true); v.setUint16(32, block, true); v.setUint16(34, 24, true);
-  w(36, 'data'); v.setUint32(40, data, true);
-  const u8 = new Uint8Array(ab);
-  let o = 44;
-  for (let i = 0; i < len; i++) for (let c = 0; c < nch; c++) {
-    let s = Math.round(Math.max(-1, Math.min(1, chs[c][i])) * 8388607);
-    if (s < 0) s += 16777216;
-    u8[o++] = s & 255; u8[o++] = (s >> 8) & 255; u8[o++] = (s >> 16) & 255;
-  }
-  return ab;
 }
 function updateClip() {
   syncAb();
@@ -3199,7 +3292,7 @@ function drawResult() {
   const ep = editPos();
   if (ep >= 0) { rg.fillStyle = '#fff'; rg.fillRect(Math.floor(ep / ed.outBuf.duration * W), 0, devicePixelRatio || 1, H); }
 }
-function tick() { drawWave(); drawResult(); drawSpectrum(); if (player.isMidi) syncWheels(); if (isPlaying()) requestAnimationFrame(tick); else { updatePlayBtn(); drawSpectrum(); } }
+function tick() { drawWave(); drawResult(); drawSpectrum(); drawPhase(); if (player.isMidi) syncWheels(); if (isPlaying()) requestAnimationFrame(tick); else { updatePlayBtn(); drawSpectrum(); } }
 
 /* ---------- Spectral editing: pick a sound on the spectrogram and remove, reduce or heal it ---------- */
 const specArea = H => ({ top: specTop(H), h: H - specTop(H) });
@@ -3414,13 +3507,15 @@ canvas.addEventListener('dragstart', e => {
   drag = null;
   if (videoDoc && hasSel() && selSig() !== selClip.sig) prepSelClip();
   const p = dragPath();
-  if (p) sb.startDrag(p);
+  if (p) { sb.startDrag(p); hintSeen = true; saveSession(); }
   else setStatus('One moment, your edit is still being prepared. Try again in a second.');
 });
+let hintSeen = false;   // the how-to line on the wave goes away for good once you have dragged a part out
 function updateWaveHint() {
   $('#wavehint').textContent = !current ? 'Drop any sound file here for a quick edit'
     : midiDoc ? ''
     : ed.tool && viewMode !== 'wave' ? (ed.specSel.length ? 'Now Remove, Reduce or Heal · Shift adds more · Esc clears' : ed.tool === 'box' ? 'Draw a box around the sound you want to fix · Shift adds more · Ctrl+wheel zooms frequencies' : ed.tool === 'wand' ? 'Click the sound you want to fix · Shift adds more · Ctrl+wheel zooms frequencies' : 'Paint over the sound you want to fix · Shift adds more · Ctrl+wheel zooms frequencies')
+    : hintSeen ? ''
     : hasSel() ? 'Drag the highlighted part into any folder or your DAW · click it to hear it · Esc to clear'
     : 'Drag to select · wheel to zoom · double-click to see all · drop a sound file here for a quick edit';
 }
@@ -3614,6 +3709,7 @@ document.addEventListener('keydown', e => {
   else if ((e.key === 'h' || e.key === 'H') && !typing && ed.specSel.length) specApply('heal');
   else if ((e.key === 'Delete' || e.key === 'Backspace') && !typing && ed.specSel.length) { e.preventDefault(); specApply('remove'); }
   else if (e.key === 'e' || e.key === 'E') { if (current) sb.showInFolder(current.path); }
+  else if (/^[1-4]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) { if (hidden.has('edit')) showPart('edit', true); toggleStation(ST_KEYS[e.key - 1]); }
   else if (e.key === 'l' || e.key === 'L') toggleLoop();
   else if ((e.key === 'k' || e.key === 'K') && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) declickApply();
   else if (e.key === 'Home' && !typing && current) { if (isPlaying()) { if (eSrc) playEdit(); else playFrom(0); } else { player.currentTime = 0; drawWave(); updateTime(); } }
@@ -3675,6 +3771,10 @@ $('#chk').onclick = () => sb.checkUpdates();
   if (s.midiBank) midiBankPath = s.midiBank;
   midiNoMod = !!s.midiNoMod;
   if (s.video) { vstate = { ...vstate, ...s.video }; applyVbox(); }
+  if (typeof s.midiWidth === 'number') midiWidthPct = s.midiWidth;
+  if (Array.isArray(s.stOpen)) stOpen = new Set(s.stOpen.filter(k => ST_KEYS.includes(k)));
+  hintSeen = 'hintSeen' in s ? !!s.hintSeen : !!s.selPath;
+  if (Array.isArray(s.hidden)) hidden = new Set(s.hidden);
   if (typeof s.midiLock === 'string') midiLock = s.midiLock;
   if (s.typoFix && typeof s.typoFix === 'object') typoFix = s.typoFix; if (Array.isArray(s.typoKeep)) typoKeep = s.typoKeep;
   if (typeof s.midiRev3 === 'number') midiRev = s.midiRev3; if (typeof s.midiCho3 === 'number') midiCho = s.midiCho3;
@@ -3686,7 +3786,7 @@ $('#chk').onclick = () => sb.checkUpdates();
   setKeyTempo(!!s.keyTempo, false);
   if (s.colW && s.colFit === 3) colW = { ...COL_DEF, ...s.colW }; else { if (s.colW) colW = { ...COL_DEF, ...s.colW }; fitDefaultCols(); setTimeout(saveSession, 0); }
   applyCols();
-  applySizes();
+  applySizes(); syncLayout();
   updateWaveHint();
   ac();
   audioEl.volume = +$('#vol').value;

@@ -18,12 +18,14 @@ A desktop app for browsing, searching and auditioning every sound in your folder
 - Drag any sound straight into a DAW, a video editor or a folder.
 - Quick edits: select part of a sound, change speed and pitch (independently, or linked like tape), volume, fades, reverse and normalize. Then drag the result into any folder, or save it next to the original. Originals are never changed.
 - Place it: put a sound in a space (rooms, church, cathedral, airport, garage, tunnel, stadium), behind a wall (next room, neighbor's apartment), on a device (telephone, old radio, megaphone), far away or underwater, with the reverb tail kept.
+- Width, from Mono to Surround: Mono makes a one-channel file, Wide and Surround spread and decorrelate the sides (also on mono sounds and MIDI). Lows stay centered, loudness is matched, and a phase meter shows the result.
+- Room when you need it: the tools sit in four boxes (click, or keys 1 to 4, to open or close). The View menu hides the folders, sound colors, spectrum or edit tools.
 - Maximizer with a true-peak look-ahead limiter: make sounds louder, with every peak held under the ceiling you choose.
 - Clean: pick a preset (Reduce background noise, Remove hiss, Remove hum and buzz, Remove rumble, Clean up voice) and set the strength. Hum is found automatically at 50 or 60 Hz and only its overtones are cut. For stubborn noise, select a stretch of pure noise and click Learn noise.
 - Live spectrum analyzer with peak hold and note readout, plus a spectrogram view of the sound (press S).
 - Loop: the ⟳ Loop button next to the volume, or L.
 - Sound map: click Map or press M. Sounds are placed dark to bright across and smooth to noisy up. Sweep to listen, click to open, wheel to zoom, Shift+drag a box to tag a set or show it in the list.
-- Sound colors: every sound gets a mini waveform and a color from how it sounds (warm is deep, cool is bright, dotted is noisy). Click the Sound column to sort by color. Computed once in the background and saved; can be turned off in Settings.
+- Sound colors: every sound gets a mini waveform and a color from how it sounds (warm is deep, cool is bright, dotted is noisy). Click the Sound column to sort by color. Computed once in the background and saved; can be turned off in Settings, or hidden from the View menu.
 - Parametric EQ: in the EQ panel, click Param. 7 points: low cut, low shelf, three bells, high shelf, high cut (24 dB per octave). Drag to move, wheel for width, double-click to reset, right-click for on or off.
 - Graphic EQ: click EQ on the spectrum (or press Q) and drag any of the 10 bands up or down, from -12 to +12 dB. The curve is drawn over the spectrum and you hear it live while the sound plays. Double-click a band to reset it, Flat resets them all.
 - Fix the sound of a video (MP4, MOV, MKV, WebM): edit the soundtrack with every length-keeping tool, then Save fixed video writes a copy whose picture packets are copied untouched (no re-encode). Uses Mediabunny (MPL-2.0).
@@ -57,6 +59,7 @@ Uninstalling the app keeps these files, so reinstalling restores everything.
 
 | Key | Action |
 | --- | --- |
+| 1 2 3 4 | Open or close Clean, Time and pitch, Tone and space, Level |
 | Up / Down | Move through the list (plays each sound if "Play on select" is on) |
 | Space | Play / stop |
 | Left / Right | Seek 2 seconds |

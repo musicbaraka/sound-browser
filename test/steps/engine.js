@@ -1,0 +1,1 @@
+module.exports=async(js,shot,wait)=>{ await js(`$('#autoplay').checked=false;select(view.findIndex(r=>/Crowd/.test(r.name)),false)`); await wait(1500); await js(`ed.semis=5;ed.speed=.8;ed.maxDb=3;setWidth(200);0`); for(let i=0;i<100&&!(await js('!!ed.path&&!ed.rendering'));i++)await wait(100); console.log('RESULT',await js(`location.href+' '+ed.name+' '+ed.outBuf.duration`)); };

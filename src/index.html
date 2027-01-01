@@ -354,7 +354,7 @@ button.primary{background:var(--sound-gradient)!important;color:#0A0C11!importan
 #bgPause.on{background:var(--accent);color:var(--acctext);border-color:var(--accent)}
 /* MIDI open: notes, not audio. The audio tools rest. */
 body.midimode #spectools,body.midimode #vmode,body.midimode #eqbar{opacity:.35;pointer-events:none}
-body.midimode #edit,body.midimode #result{display:none}
+body.midimode #result{display:none}
 /* Video open: the picture is shown small over the spectrum; tools that would change the length rest */
 #vbox{display:none}
 body.videomode #vbox{display:block;position:absolute;top:8px;right:8px;width:var(--vdock,280px);max-width:calc(100% - 16px);max-height:calc(100% - 16px);aspect-ratio:16/9;background:#000;border:1px solid var(--line);border-radius:8px;z-index:3;overflow:hidden}
@@ -375,7 +375,7 @@ body.midimode #midiPanel{display:flex;flex-direction:column;gap:8px}
 .mp-hint{margin-left:auto}
 #midiPanel .ctl{display:inline-flex;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:2px 10px;min-height:26px;gap:5px;color:var(--dim)}
 #midiPanel .ctl input[type=range]{width:70px}
-#midiPanel .ctl input[type=number]{width:34px;background:transparent;border:0;font-family:var(--mono);font-size:12px;color:var(--text);padding:0}
+#midiPanel .ctl input[type=number]{width:42px;background:transparent;border:0;font-family:var(--mono);font-size:12px;color:var(--text);padding:0}
 #midiPanel .ctl select{border:0;background-color:transparent}
 #midiPanel .ctl input.ms{width:40px}
 #mpLock{border-radius:999px;font-size:12px;padding:3px 10px;margin-left:-4px}
@@ -467,38 +467,113 @@ input[type=checkbox]{accent-color:var(--accent)}
 input[type=checkbox]:checked{background:var(--on-bg)!important}
 input[type=checkbox]:checked::after{background:var(--on-text)!important}
 #wavehint:empty{display:none}
-.strGroup{display:contents}
-.strGroup.off .strMore,#sprayCtl.off{opacity:.35;pointer-events:none}
 #editPart{display:none}
-body.longmode #editPart,body.partmode #editPart{display:inline-flex}
+body.longmode #editPart,body.partmode #editPart{display:inline-flex;align-items:center}
 body.partmode #editPart{background:var(--panel2)!important;color:var(--text)!important;border:1px solid var(--line)!important}
 /* a long recording is edited one part at a time: the tools wake up once a part is open */
-body.longmode #edit > :not(#editPart),body.longmode #edit .strGroup > *,body.longmode #saveEdit{opacity:.35;pointer-events:none}
+body.longmode #stpanes{display:none}
+body.longmode #stbar > :not(#editPart),body.longmode #saveEdit{opacity:.35;pointer-events:none}
 #wavebox{position:relative}
 #busy{position:absolute;left:0;right:0;top:0;height:4px;display:none;overflow:hidden;background:rgba(192,140,255,.14);z-index:6;border-radius:2px;pointer-events:none}
 #busy.on{display:block}
 #busy i{position:absolute;top:0;bottom:0;left:0;width:0;background:linear-gradient(90deg,#FF8A4C,#C08CFF,#5BE3FF);transition:width .25s ease-out}
 #busy.ind i{width:28%;transition:none;animation:busyslide 1.1s ease-in-out infinite alternate}
 @keyframes busyslide{from{left:-6%}to{left:78%}}
-/* The edit area as four stations, in the order the sound goes through them (set by Paul Baraka, Dec 2026) */
-#edit{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr)) auto;gap:8px!important;align-items:stretch}
-#edit>#editPart{grid-column:1/-1;justify-self:start}
-.station{--c:#8A93A3;background:#0E1218;border:1px solid #1C232E;border-top:3px solid var(--c);border-radius:10px;padding:7px 8px 8px;min-width:0}
-#st-clean{--c:#C08CFF}#st-time{--c:#FF8A4C}#st-tone{--c:#5BE3FF}#st-level{--c:#F5D97D}
-.st-hd{display:flex;align-items:baseline;gap:6px;margin-bottom:6px;white-space:nowrap;overflow:hidden}
-.st-n{width:17px;height:17px;flex:none;border-radius:50%;border:1.5px solid var(--c);color:var(--c);font-size:10px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;align-self:center}
+/* The edit area: four stations in the order the sound goes through them, on one calm row (the Stage idea).
+   Click a station to open or close its tools. Open as many as you like; closed ones still say what they are doing. */
+#edit{display:grid!important;gap:8px!important}
+#stbar{display:flex;gap:8px;align-items:stretch}
+#stbar>button{padding:5px 14px;white-space:nowrap}
+.station{--c:#8A93A3;flex:1 1 0;min-width:0;display:flex;align-items:center;gap:8px;background:#0E1218;border:1px solid #1C232E;border-radius:10px;padding:6px 12px!important;text-align:left;overflow:hidden}
+.station:hover{background:#131923;border-color:color-mix(in srgb,var(--c) 45%,#1C232E)}
+#st-clean,#pn-clean{--c:#C08CFF}#st-time,#pn-time{--c:#FF8A4C}#st-tone,#pn-tone{--c:#5BE3FF}#st-level,#pn-level{--c:#F5D97D}
+.st-n{width:18px;height:18px;flex:none;border-radius:50%;border:1.5px solid var(--c);color:var(--c);font-size:10px;font-weight:700;display:inline-flex;align-items:center;justify-content:center}
 .station.live .st-n{background:var(--c);color:#0A0C11}
-.station.live{box-shadow:0 0 0 1px color-mix(in srgb,var(--c) 35%,transparent) inset}
-.st-t{font-size:12px;font-weight:600;color:#fff}
-.st-q{font-size:11px;color:#6B7383;overflow:hidden;text-overflow:ellipsis}
-.st-body{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
-.st-body .strGroup{display:contents}
-.st-side{display:flex;flex-direction:column;gap:6px;justify-content:center}
-#edit button{padding:3px 12px}
-.station .ctl input[type=range]{width:64px}
-.station .ctl input[type=range]{accent-color:var(--c)}
+.station[aria-expanded=true]{background:color-mix(in srgb,var(--c) 13%,#0E1218);border-color:var(--c)}
+.st-t{font-size:12.5px;font-weight:600;color:#fff;flex:none}
+.st-q{font-size:11.5px;color:#7A8394;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1}
+.station.live .st-q{color:var(--c)}
+.st-c{width:7px;height:7px;flex:none;margin-left:auto;border-right:1.6px solid #7A8394;border-bottom:1.6px solid #7A8394;transform:rotate(45deg) translate(-2px,-2px);transition:transform .12s}
+.station[aria-expanded=true] .st-c{transform:rotate(225deg) translate(-2px,-2px);border-color:var(--c)}
+#stpanes{display:flex;gap:8px;flex-wrap:wrap}
+#stpanes:not(:has(.pane.open)){display:none}
+.pane{display:none;flex:1 1 380px;min-width:0;flex-wrap:wrap;gap:6px;align-items:center;align-content:flex-start;background:#0E1218;border:1px solid #1C232E;border-left:3px solid var(--c);border-radius:10px;padding:8px 10px}
+.pane.open{display:flex}
+#pn-clean{flex:7 1 260px}
+#pn-time{flex:11 1 330px}
+#pn-tone{flex:19 1 470px}
+#pn-level{flex:10 1 330px}
+body.eqopen #speclabel{display:none}
+.pn-t{font-size:11px;font-weight:600;color:var(--c);padding:0 4px 0 2px;white-space:nowrap}
+#stpanes:not(:has(.pane.open~.pane.open)) .pn-t{display:none}
+.pane .ctl input[type=range]{width:84px;accent-color:var(--c)}
+.pane .ctl input[type=number]{width:46px!important}
+.ctl input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.pane #mpDlyMs{width:42px!important}
+/* settings that do nothing yet stay out of sight. They come when you let go of the slider, so nothing moves under your hand */
+.pane .strGroup,#dlyMore{display:inline-flex;gap:6px;flex-wrap:wrap}
+#stpanes .strGroup.off,#stpanes #dlyMore.off,#stpanes #sprayCtl.off,#stpanes #placeAmtCtl.off,#stpanes #nrCtl.off,#stpanes .nooff{display:none}
+.wdctl{padding-left:3px!important}
+#wdSeg{display:inline-flex;gap:1px}
+#wdSeg button{border:0;background:transparent;color:var(--dim);padding:2px 9px!important;font-size:12px}
+#wdSeg button:hover{color:#fff;background:#1A2230}
+#wdSeg button.on{background:var(--on-bg)!important;color:var(--on-text)!important;font-weight:600}
+#phase{display:inline-flex;align-items:center;gap:6px;color:#7A8394;font-size:11px;padding:0 4px}
+#phase i{font-style:normal}
+#phase span{position:relative;width:92px;height:6px;border-radius:3px;background:linear-gradient(90deg,#FF8A4C,#C08CFF 50%,#5BE3FF);opacity:.35}
+#phase.live span{opacity:1}
+#phase b{position:absolute;top:-3px;width:3px;height:12px;margin-left:-1px;border-radius:2px;background:#fff;left:100%;box-shadow:0 0 6px rgba(255,255,255,.6)}
 #eqGo.on{background:var(--on-bg)!important;color:var(--on-text)!important;border-color:var(--on-bg)!important}
-@media (max-width:1100px){#edit{grid-template-columns:repeat(2,minmax(0,1fr))}.st-side{grid-column:1/-1;flex-direction:row;justify-content:flex-end}}
+@media (max-width:1240px){.st-q{display:none}.station.live .st-q{display:block}}
+@media (max-width:1000px){.station.live .st-q{display:none}.st-c{margin-left:auto}#stbar{flex-wrap:wrap}}
+/* MIDI open: notes, not sound. Only what the synth can do stays: tone and space */
+body.midimode #edit{display:grid!important}
+body.midimode #st-clean,body.midimode #st-time,body.midimode #st-level,body.midimode #autoFix,body.midimode #abBtn,body.midimode #resetEdit,
+body.midimode #pn-clean,body.midimode #pn-time,body.midimode #pn-level,body.midimode #eqGo,body.midimode .ctl:has(#placeSel),body.midimode #placeAmtCtl{display:none!important}
+body.midimode .st-n{display:none}
+body.midimode #st-tone{flex:0 1 420px}
+body.nokt #filters .sep{display:none}
+/* What you see: the View menu */
+#viewMenu{position:absolute;display:none;right:16px;top:calc(100% - 4px);z-index:30;background:#0F131B;border:1px solid #2A3140;border-radius:14px;padding:12px 14px;box-shadow:0 18px 50px rgba(0,0,0,.6);flex-direction:column;gap:10px;min-width:170px}
+#viewMenu.show{display:flex}
+#viewMenu .tog{gap:9px;color:var(--text)}
+header{position:relative}
+body.noside main{grid-template-columns:minmax(0,1fr)}
+body.noside #sidewrap{display:none}
+body.noedit #edit,body.noedit #result{display:none!important}
+/* the spectrum comes back by itself when it is needed: the EQ is drawn on it, and a video shows its picture there */
+body.nospec:not(.videomode):not(.eqopen) #specbox{display:none}
+body.nospec:not(.videomode):not(.eqopen) #viz{grid-template-columns:minmax(0,1fr)}
+body.midimode.nospec:not(.eqopen) #viz{grid-template-columns:minmax(0,1fr) auto}
+/* folder panel */
+#sidewrap{grid-template-rows:auto 1fr auto auto auto}
+#sideHead{display:flex;align-items:center;gap:6px;padding:10px 10px 4px 14px}
+#sideHead .side-h{padding:0;flex:1;font:600 10.5px 'Inter',sans-serif;letter-spacing:.12em;color:var(--dim)}
+#sideHead button{padding:3px 11px;font-size:12px}
+#sideHead #rescan{padding:3px 8px}
+.dir .dot{width:8px;height:8px;flex:none;border-radius:50%;margin-right:8px;background:#242B37}
+body.nosc .dir .dot{display:none}
+#activity{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;padding:8px 14px;border-top:1px solid var(--line)}
+#activity:not(:has(>:not([style*="none"]))){display:none}
+#activity span{white-space:normal;font-size:11.5px;line-height:1.35;flex:1 1 100%;min-width:0;color:var(--dim)}
+#activity #scanstat{color:var(--cyan)}
+/* favorites as a pill, like the other filters */
+.favchip{display:inline-flex;align-items:center;cursor:pointer;color:var(--dim);border:1px solid var(--line);margin-left:2px;user-select:none}
+.favchip input{position:absolute;opacity:0;width:1px;height:1px}
+.favchip:has(input:checked){background:var(--on-bg);border-color:var(--on-bg);color:var(--on-text);font-weight:600}
+.favchip:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
+/* transport: two tidy lines instead of four */
+#np{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:12px;row-gap:1px;align-items:baseline}
+#np-name{min-width:0;max-width:46vw}
+#tagrow{grid-column:2;grid-row:1;margin:0;align-self:center}
+#np-time{grid-column:1/-1;grid-row:2;display:flex;gap:14px;min-width:0}
+#np-time .d{color:var(--faint);font-family:Inter,sans-serif;overflow:hidden;text-overflow:ellipsis}
+#np-dir{display:none}
+#result{min-height:38px}
+#clip{padding:3px 12px}
+#clip-info{display:flex;align-items:baseline;gap:12px}
+#clip-name{flex:0 1 auto;min-width:0} #clip-sub{flex:1 1 0;min-width:0}
+#rwave{height:28px}
 /* the spectral tools fix problems too, so they wear the Clean color */
 #spectools{border-color:color-mix(in srgb,#C08CFF 35%,transparent)!important}
 #spectools button:not(:disabled){color:#D9C2FF}
@@ -512,15 +587,17 @@ body.longmode #edit > :not(#editPart),body.longmode #edit .strGroup > *,body.lon
 <header>
   <h1 id="home" title="Back to the library">SONALOGUE</h1>
   <nav id="tabs"><button data-tab="lib" class="on">Library</button><button data-tab="settings">Settings</button><button data-tab="about">About</button></nav>
-  <button class="primary" id="add">Add folder</button>
-  <button id="rescan" title="Look for new or deleted sounds in all folders">Rescan</button>
   <input id="search" type="search" spellcheck="false" placeholder="Search names, folders, tags, keys (e.g. kick 808, dark, C minor)   press /" autocomplete="off">
   <span id="upd"><span id="upd-text"></span><button id="upd-btn" class="primary">Restart now</button></span>
-  <span id="scanstat" style="display:none"></span>
-  <span id="anstat" style="display:none"></span>
-  <span id="fpstat" style="display:none"></span>
-  <button id="bgPause" class="mini" style="display:none" title="Pause or continue the background listening (sound colors, key and tempo). It stays paused until you continue, even after closing the app.">Pause</button>
   <span id="stats">Loading…</span>
+  <button id="viewBtn" aria-haspopup="true" aria-expanded="false" title="Choose what you see: folders, sound colors, spectrum, edit tools">View</button>
+  <div id="viewMenu" role="group" aria-label="What you see">
+    <label class="tog"><input type="checkbox" id="vwSide" checked> Folders</label>
+    <label class="tog" title="The little colored waveform of each sound in the list. Hiding it makes scrolling lighter on huge libraries. The colors keep being worked out in the background."><input type="checkbox" id="wavesTog" checked> Sound colors</label>
+    <label class="tog"><input type="checkbox" id="vwSpec" checked> Spectrum</label>
+    <label class="tog"><input type="checkbox" id="vwEdit" checked> Edit tools</label>
+    <button id="vwAll">Show everything</button>
+  </div>
 </header>
 <div id="filters">
   <div id="viewSeg" role="group" aria-label="View"><button data-v="list" class="on" title="List view">List</button><button data-v="map" title="Sound map: every sound placed by how it sounds (M)">Map</button></div>
@@ -530,15 +607,16 @@ body.longmode #edit > :not(#editPart),body.longmode #edit .strGroup > *,body.lon
   <select id="keyF" title="Show only sounds in this key"><option value="">Any key</option></select>
   <span id="bpmF" class="bpmf" title="Show only sounds in this tempo range">BPM <input id="bpmMin" class="numf" type="number" min="20" max="300" placeholder="from" title="Lowest BPM"> to <input id="bpmMax" class="numf" type="number" min="20" max="300" placeholder="to" title="Highest BPM"></span>
   <span class="sep"></span>
-  <label class="tog"><input type="checkbox" id="favOnly"> Favorites only</label>
+  <label class="chip favchip" title="Show only your favorites"><input type="checkbox" id="favOnly"> ★ Favorites</label>
   <label class="tog"><input type="checkbox" id="autoplay" checked> Play on select</label>
-  <label class="tog" title="Show or hide the Sound color column: the little colored waveform of each sound. Hiding it makes scrolling lighter on huge libraries. The colors keep being worked out in the background."><input type="checkbox" id="wavesTog" checked> Sound colors</label>
   <button id="genBtn" title="Create a new sound effect from a description (ElevenLabs)">✦ Generate a new sound</button>
   <div id="didyou"></div>
 </div>
 <main>
   <div id="sidewrap">
+    <div id="sideHead"><span class="side-h">Library</span><button id="add" title="Add a folder of sounds to your library">+ Add folder</button><button id="rescan" title="Look for new or deleted sounds in all folders" aria-label="Rescan all folders">⟳</button></div>
     <nav id="side"></nav>
+    <div id="activity"><span id="scanstat" style="display:none"></span><span id="anstat" style="display:none"></span><span id="fpstat" style="display:none"></span><button id="bgPause" class="mini" style="display:none" title="Pause or continue the background listening (sound colors, key and tempo). It stays paused until you continue, even after closing the app.">Pause</button></div>
     <div id="sideGrip" title="Drag to resize · double-click to reset"></div>
     <div id="sclegend" title="Sound colors: where a sound's energy sits"><div class="side-h" style="padding:0 0 6px">Sound color</div><div class="bar"></div><div class="ends"><span>Dark, deep</span><span>Bright, airy</span></div></div>
     <div id="about"><span id="ver"></span><a id="chk">Check for updates</a></div>
@@ -567,7 +645,7 @@ body.longmode #edit > :not(#editPart),body.longmode #edit .strGroup > *,body.lon
   <div id="footGrip" title="Drag to make the waveform taller or shorter · double-click to reset"></div>
   <div class="trow">
     <button id="play" title="Play / stop (Space)">▶</button>
-    <div id="np"><div id="np-name">Nothing selected</div><div id="np-dir"></div><div id="np-time"></div><div id="tagrow"><span id="tagchips"></span><input id="tagIn" style="display:none" placeholder="+ add tag" list="tagList" title="Type a tag and press Enter. Separate several with commas."><datalist id="tagList"></datalist></div></div>
+    <div id="np"><div id="np-name">Nothing selected</div><div id="np-time"></div><div id="np-dir"></div><div id="tagrow"><span id="tagchips"></span><input id="tagIn" style="display:none" placeholder="+ add tag" list="tagList" title="Type a tag and press Enter. Separate several with commas."><datalist id="tagList"></datalist></div></div>
     <div id="vizbar"><div id="vmode"><button data-m="wave" class="on" title="Show the waveform">Wave</button><button data-m="spec" title="Show the spectrogram. Turn on both to see them together.">Spectrogram</button></div><div id="spectools" style="display:none"><button data-tool="box" title="Draw a box around a sound on the spectrogram (B)">▭ Box</button><button data-tool="brush" title="Paint over a sound on the spectrogram (P)">● Brush</button><button data-tool="wand" title="Click a sound to select it: a tone is followed with its harmonics, a burst like a cough is selected by its shape (W)">✦ Wand</button><input id="brushSize" type="range" min="4" max="60" value="14" title="Brush size"><span id="wandOpts" style="display:none"><label title="Also select the tone's harmonics"><input type="checkbox" id="wandHarm" checked> Harmonics</label><select id="wandTol" title="How much the Wand takes in"><option value="tight">Tight</option><option value="normal" selected>Normal</option><option value="wide">Wide</option></select></span><span class="sep"></span><button data-act="remove" title="Silence what you selected (Delete)">Remove</button><button data-act="reduce" title="Turn down what you selected">Reduce</button><select id="specDb" title="How much Reduce turns it down"><option value="6">−6 dB</option><option value="12" selected>−12 dB</option><option value="20">−20 dB</option></select><button data-act="heal" title="Rebuild what you selected from the sound around it. Best for coughs, clicks, squeaks and rings (H)">Heal</button><span class="sep"></span><button id="specUndo" title="Undo the last fix (Ctrl+Z)" disabled>↶ Undo</button></div></div>
     <div id="ctrls"><button id="convBtn" title="Convert this sound to MP3, WAV, AIFF or FLAC. For a MIDI file, it turns the song into audio with your instruments, tempo and effects (C)">⇄ Convert</button><button id="reveal" title="Show in Explorer (E)">Show in folder</button><button id="loopBtn" title="Loop playback (L)">⟳ Loop</button><input type="checkbox" id="loop" hidden><span style="color:var(--dim)">Vol</span><input id="vol" type="range" min="0" max="1" step="0.01" value="0.8"></div>
   </div>
@@ -586,11 +664,18 @@ body.longmode #edit > :not(#editPart),body.longmode #edit .strGroup > *,body.lon
       <div id="speclabel">Spectrum</div><div id="eqbar"><span id="eqMode" style="display:none"><button data-q="graphic" title="Graphic: 10 fixed bands">Graphic</button><button data-q="param" title="Parametric: 7 points you place anywhere: drag to move, wheel to change the width, double-click to reset, right-click to turn on or off">Param</button></span><button id="eqFlat" title="Set every band back to 0" style="display:none">Flat</button><button id="eqBtn" title="Graphic EQ: drag a band up or down, double-click it to reset. Shortcut Q">EQ</button></div></div>
   </div>
   <div id="edit">
-    <button id="editPart" class="primary" title="Open the selected part of this long recording (up to about 40 minutes in stereo) with every tool. With nothing selected, the 5 minutes from the playhead open.">Edit this part</button>
-    <div class="station" id="st-clean" data-n="1">
-      <div class="st-hd"><span class="st-n">1</span><span class="st-t">Clean</span><span class="st-q">Fix what is wrong</span></div>
-      <div class="st-body">
+    <div id="stbar">
+      <button id="editPart" class="primary" title="Open the selected part of this long recording (up to about 40 minutes in stereo) with every tool. With nothing selected, the 5 minutes from the playhead open.">Edit this part</button>
       <button id="autoFix" class="primary" title="Listens to the sound and fixes what it finds: clicks, hum, noise, rumble, harsh spots, silence and level. Every change lands on the controls, so you can adjust it. Shortcut A">✦ Auto Fix</button>
+      <button class="station" id="st-clean" data-st="clean" aria-expanded="false" aria-controls="pn-clean"><span class="st-n">1</span><span class="st-t">Clean</span><span class="st-q" data-idle="Fix what is wrong">Fix what is wrong</span><span class="st-c" aria-hidden="true"></span></button>
+      <button class="station" id="st-time" data-st="time" aria-expanded="false" aria-controls="pn-time"><span class="st-n">2</span><span class="st-t">Time and pitch</span><span class="st-q" data-idle="Change length or note">Change length or note</span><span class="st-c" aria-hidden="true"></span></button>
+      <button class="station" id="st-tone" data-st="tone" aria-expanded="false" aria-controls="pn-tone"><span class="st-n">3</span><span class="st-t">Tone and space</span><span class="st-q" data-idle="Color, room, stereo">Color, room, stereo</span><span class="st-c" aria-hidden="true"></span></button>
+      <button class="station" id="st-level" data-st="level" aria-expanded="false" aria-controls="pn-level"><span class="st-n">4</span><span class="st-t">Level</span><span class="st-q" data-idle="Loudness and fades">Loudness and fades</span><span class="st-c" aria-hidden="true"></span></button>
+      <button id="abBtn" disabled title="Switch between the original and your edit at the same moment. Shortcut O">A/B</button>
+      <button id="resetEdit">Reset</button>
+    </div>
+    <div id="stpanes">
+      <div class="pane" id="pn-clean" role="group" aria-label="Clean"><span class="pn-t">Clean</span>
       <span class="dcl"><button id="declickBtn" title="Remove clicks and pops: only the few milliseconds of each click are rebuilt, everything else stays exactly as it was. Works on the whole sound, or on your selection. Shortcut K">Declick</button><select id="clickSens" title="How hard it looks for clicks"><option value="light">Light</option><option value="normal" selected>Normal</option><option value="strong">Strong</option></select></span>
       <label class="ctl" title="One click for the usual problems">Clean <select id="cleanSel">
       <option value="">Off</option>
@@ -606,36 +691,30 @@ body.longmode #edit > :not(#editPart),body.longmode #edit .strGroup > *,body.lon
       <button id="learnNoise" disabled title="Select a part with only noise (hiss, hum, room tone), then click here">Learn noise</button>
       <span class="ctl" id="nrProf" title="Without a learned profile, the noise floor is estimated automatically">auto</span>
       </div>
-    </div>
-    <div class="station" id="st-time" data-n="2">
-      <div class="st-hd"><span class="st-n">2</span><span class="st-t">Time and pitch</span><span class="st-q">Change length or note</span></div>
-      <div class="st-body">
+      <div class="pane" id="pn-time" role="group" aria-label="Time and pitch"><span class="pn-t">Time and pitch</span>
       <label class="ctl" title="Double-click the slider to reset">Speed <input id="speedR" type="range" min="-2" max="2" step="0.01" value="0"><input id="speedN" type="number" min="0.25" max="4" step="0.01" value="1">x</label>
       <label class="ctl" id="pitchCtl" title="Double-click the slider to reset">Pitch <input id="pitchR" type="range" min="-24" max="24" step="1" value="0"><input id="pitchN" type="number" min="-24" max="24" step="0.1" value="0">st</label>
       <label class="ctl" title="Tape: slower is lower, faster is higher, like a sampler or tape machine"><input type="checkbox" id="tape"> Tape</label>
-      <span class="strGroup"><label class="ctl" title="Granular stretch: makes the sound longer without changing its pitch, from 1x (off) to 100x. A short hit becomes a long texture or drone. Double-click to turn it off">Stretch <input id="strR" type="range" min="0" max="2" step="0.01" value="0"><input id="strN" type="number" min="1" max="100" step="0.1" value="1">x</label>
-      <label class="ctl strMore" title="Dream: a smooth, endless wash, the more you stretch the dreamier it gets. Grains: small pieces of the sound, more texture and movement"><select id="strStyle"><option value="dream">Dream</option><option value="grains">Grains</option></select></label>
+      <label class="ctl"><input type="checkbox" id="reverse"> Reverse</label>
+      <label class="ctl" title="Granular stretch: makes the sound longer without changing its pitch, from 1x (off) to 100x. A short hit becomes a long texture or drone. Double-click to turn it off">Stretch <input id="strR" type="range" min="0" max="2" step="0.01" value="0"><input id="strN" type="number" min="1" max="100" step="0.1" value="1">x</label>
+      <span class="strGroup"><label class="ctl strMore" title="Dream: a smooth, endless wash, the more you stretch the dreamier it gets. Grains: small pieces of the sound, more texture and movement"><select id="strStyle"><option value="dream">Dream</option><option value="grains">Grains</option></select></label>
       <label class="ctl strMore" id="sizeCtl" title="Blur: how long each blended slice is. Short keeps more detail, long melts it into a cloud. Double-click to reset"><span id="sizeLbl">Blur</span> <input id="grainR" type="range" min="20" max="1000" step="5" value="250"><input id="grainN" type="number" min="20" max="1000" step="5" value="250">ms</label>
       <label class="ctl strMore" id="sprayCtl" title="Spray: how much each grain wanders around the sound. Low is faithful, high is a cloud of texture. Double-click for 20%">Spray <input id="sprayR" type="range" min="0" max="100" step="1" value="20"><input id="sprayN" type="number" min="0" max="100" step="1" value="20">%</label></span>
-      <label class="ctl"><input type="checkbox" id="reverse"> Reverse</label>
       </div>
-    </div>
-    <div class="station" id="st-tone" data-n="3">
-      <div class="st-hd"><span class="st-n">3</span><span class="st-t">Tone and space</span><span class="st-q">Color and room</span></div>
-      <div class="st-body">
-      <button id="eqGo" title="Shape the tone with the EQ on the spectrum: Param for precise bands, Graphic for broad strokes. Shortcut E">EQ</button>
+      <div class="pane" id="pn-tone" role="group" aria-label="Tone and space"><span class="pn-t">Tone and space</span>
+      <button id="eqGo" title="Shape the tone with the EQ on the spectrum: Param for precise bands, Graphic for broad strokes. Shortcut Q">EQ</button>
+      <span class="ctl wdctl" title="How wide the sound is. Mono puts everything in the centre. Wide opens it up. Surround plays with the phase between left and right, so the sound seems to come from around you. Folded back to mono, nothing disappears."><span id="wdSeg" role="group" aria-label="Stereo width"><button data-w="0">Mono</button><button data-w="100">Stereo</button><button data-w="150">Wide</button><button data-w="200">Surround</button></span></span>
+      <label class="ctl" title="Anywhere in between: 0 is mono, 100 is the sound as it was recorded, 200 is surround. Double-click for 100">Width <input id="wdR" type="range" min="0" max="200" step="1" value="100" aria-label="Width"><input id="wdN" type="number" min="0" max="200" step="1" value="100" aria-label="Width in percent">%</label>
+      <span id="phase" title="What left and right do together, live. Right: the same on both sides (mono). Middle: wide. Left: out of phase, the surround effect."><i>out of phase</i><span><b></b></span><i>mono</i></span>
       <label class="ctl" title="Put the sound in a space: a room, a church, behind a wall, on a telephone, far away">Place <select id="placeSel"></select></label>
       <label class="ctl" id="placeAmtCtl" title="How strongly the place is applied. Double-click to reset">Amount <input id="placeR" type="range" min="0" max="100" step="1" value="100"></label>
       <label class="ctl" title="A warm hall reverb. 0 = dry (the default). Double-click for 0">Reverb <input id="mpRev" type="range" min="0" max="100" step="1" value="0"><input id="mpRevN" type="number" min="0" max="100" step="1" value="0">%</label>
       <label class="ctl" title="Chorus: width and shimmer. 0 = none (the default)">Chorus <input id="mpCho" type="range" min="0" max="100" step="1" value="0"><input id="mpChoN" type="number" min="0" max="100" step="1" value="0">%</label>
       <label class="ctl" title="Echoes. 0 = off (the default). Double-click for 0">Delay <input id="mpDly" type="range" min="0" max="100" step="1" value="0"><input id="mpDlyN" type="number" min="0" max="100" step="1" value="0">%</label>
-      <label class="ctl" title="Time between echoes: in time with the song or the sound (it follows the tempo, or the BPM of the sound when it is known), or in milliseconds">Time <select id="mpDlySync"><option value="1/2">1/2</option><option value="1/4">1/4</option><option value="1/4t">1/4 triplet</option><option value="1/8">1/8</option><option value="1/8d">1/8 dotted</option><option value="1/16">1/16</option><option value="ms">Free</option></select><input id="mpDlyMs" class="ms" type="number" min="10" max="2000" step="1" value="350">ms</label>
-      <label class="ctl" title="How many echoes: low is one or two, high keeps repeating. Double-click for 35%">Feedback <input id="mpDlyFb" type="range" min="0" max="90" step="1" value="35"><input id="mpDlyFbN" type="number" min="0" max="90" step="1" value="35">%</label>
+      <span id="dlyMore"><label class="ctl" title="Time between echoes: in time with the song or the sound (it follows the tempo, or the BPM of the sound when it is known), or in milliseconds">Time <select id="mpDlySync"><option value="1/2">1/2</option><option value="1/4">1/4</option><option value="1/4t">1/4 triplet</option><option value="1/8">1/8</option><option value="1/8d">1/8 dotted</option><option value="1/16">1/16</option><option value="ms">Free</option></select><input id="mpDlyMs" class="ms" type="number" min="10" max="2000" step="1" value="350">ms</label>
+      <label class="ctl" title="How many echoes: low is one or two, high keeps repeating. Double-click for 35%">Feedback <input id="mpDlyFb" type="range" min="0" max="90" step="1" value="35"><input id="mpDlyFbN" type="number" min="0" max="90" step="1" value="35">%</label></span>
       </div>
-    </div>
-    <div class="station" id="st-level" data-n="4">
-      <div class="st-hd"><span class="st-n">4</span><span class="st-t">Level</span><span class="st-q">How loud, how it starts and ends</span></div>
-      <div class="st-body">
+      <div class="pane" id="pn-level" role="group" aria-label="Level"><span class="pn-t">Level</span>
       <label class="ctl" title="Double-click the slider to reset">Volume <input id="gainR" type="range" min="-24" max="24" step="0.5" value="0"><input id="gainN" type="number" min="-60" max="24" step="0.5" value="0">dB</label>
       <label class="ctl">Fade in <input id="fadeIn" type="number" min="0" max="60000" step="10" value="0">ms</label>
       <label class="ctl">Fade out <input id="fadeOut" type="number" min="0" max="60000" step="10" value="0">ms</label>
@@ -644,12 +723,8 @@ body.longmode #edit > :not(#editPart),body.longmode #edit .strGroup > *,body.lon
       <label class="ctl" title="The highest level the sound may reach">Ceiling <input id="ceilN" type="number" min="-12" max="0" step="0.1" value="-0.3">dB</label>
       </div>
     </div>
-    <div class="st-side">
-      <button id="abBtn" disabled title="Switch between the original and your edit at the same moment. Shortcut O">A/B</button>
-      <button id="resetEdit">Reset</button>
-    </div>
   </div>
-  <div id="midiPanel">
+  <div id="midiPanel" title="These change how the file sounds here only. The MIDI file is never changed.">
     <div class="mp-head">
       
       <label class="ctl">Instrument <select id="mpAll"></select></label><button id="mpLock" title="Lock the instrument you chose (in All parts or on a part): every MIDI file you open plays with it, until you click again. Drums stay drums.">Lock</button>
@@ -665,7 +740,6 @@ body.longmode #edit > :not(#editPart),body.longmode #edit .strGroup > *,body.lon
       <span class="mp-bank" id="mpBank"></span>
       <button id="mpBankPick" title="Play MIDI files with your own sound bank (.sf2, .sf3 or .dls)">Use my own sound bank…</button>
       <button id="mpBankReset" title="Go back to the built-in General MIDI sounds">Built-in</button>
-      <span class="hint mp-hint">Changes how the file sounds here only. The MIDI file is never changed.</span>
     </div>
     <div id="mpParts"></div>
   </div>
@@ -741,6 +815,17 @@ body.longmode #edit > :not(#editPart),body.longmode #edit .strGroup > *,body.lon
       <li>Drag the highlighted part straight out of the waveform into any folder or your DAW. Originals are never changed.</li>
       <li>Convert any sound to MP3 (128 to 320 kbps), WAV, AIFF or FLAC, one file at a time, with the file size shown before you convert.</li>
       <li>Quick edit: drop any sound file from anywhere onto the waveform. It opens for editing without being added to your library.</li></ul></div>
+    <div class="card"><h3>Mono to surround</h3><ul>
+      <li>In Tone and space, pick Mono, Stereo, Wide or Surround, or set anything in between with the Width slider.</li>
+      <li>Mono makes a real one-channel file. Stereo is the sound as it was recorded.</li>
+      <li>Wide and Surround spread the sides and shift their phase, so the sound seems to come from around you. It works on mono sounds too. Deep lows stay in the middle.</li>
+      <li>The phase meter shows what it does. Toward "out of phase", the sides fade when the sound is played on a single speaker.</li>
+      <li>Works on sounds, videos and MIDI files.</li></ul></div>
+    <div class="card"><h3>Make room</h3><ul>
+      <li>The tools sit in four boxes: Clean, Time and pitch, Tone and space, Level. Click a name, or press 1, 2, 3 or 4, to open or close it.</li>
+      <li>A closed box still works. Its name lights up and says what it is doing.</li>
+      <li>View, at the top right, hides the folders, the sound colors, the spectrum or all the edit tools.</li>
+      <li>Your choices are remembered.</li></ul></div>
     <div class="card"><h3>Clean</h3><ul>
       <li>One-click presets: reduce background noise, remove hiss, remove hum and buzz, remove rumble, clean up voice.</li>
       <li>Hum and buzz are found automatically (50 or 60 Hz) and only their overtones are cut.</li>
@@ -763,8 +848,8 @@ body.longmode #edit > :not(#editPart),body.longmode #edit .strGroup > *,body.lon
       <li>Every sound gets a color from how it sounds: warm for deep sounds, violet in the middle, cool for bright and airy ones.</li>
       <li>The Sound color column shows each sound's mini waveform in its color. Noisy sounds, like rain or wind, are drawn lighter with a dotted edge.</li>
       <li>Click the Sound color column to sort from dark to bright. The big waveform is colored along its length too.</li>
-      <li>Each sound is listened to once in the background and the result is saved. Click the progress line at the top to pause or continue. You can turn it off completely in Settings.</li>
-      <li>The Sound colors switch above the list shows or hides that column, for lighter scrolling on huge libraries. The colors keep coming in behind the scenes.</li></ul></div>
+      <li>Each sound is listened to once in the background and the result is saved. Click the progress line under the folders to pause or continue. You can turn it off completely in Settings.</li>
+      <li>Sound colors in the View menu shows or hides that column, for lighter scrolling on huge libraries. The colors keep coming in behind the scenes.</li></ul></div>
     <div class="card"><h3>Graphic EQ</h3><ul>
       <li>Click EQ on the spectrum panel, or press Q. Ten bands from 31 Hz to 16 kHz appear over the spectrum.</li>
       <li>Drag a band up or down, from −12 to +12 dB. The curve shows exactly what you will hear.</li>
@@ -833,7 +918,7 @@ body.longmode #edit > :not(#editPart),body.longmode #edit .strGroup > *,body.lon
   </table>
   <p style="color:var(--dim);margin-top:14px">Right-click any sound to tag every sound shown at once, copy its path or show it in Explorer.</p>
   <div class="foot">© 2026 Elyxium Corporation. All rights reserved.<br>
-    Pitch and time processing uses SoundTouch by Olli Parviainen (SoundTouch JS port), licensed under the GNU LGPL 2.1. MP3 encoding uses LAME (lamejs), licensed under the GNU LGPL, lame.sourceforge.net. Video reading and writing uses Mediabunny by Vanilagy, licensed under the Mozilla Public License 2.0 (source at github.com/Vanilagy/mediabunny). MIDI playback uses SpessaSynth by spessasus, licensed under the Apache License 2.0, with the GeneralUser GS sound bank by S. Christian Collins (schristiancollins.com). Typefaces: Inter, JetBrains Mono and Unbounded, under the SIL Open Font License. Built with Electron.</div>
+    Pitch and time processing uses Signalsmith Stretch by Geraint Luff, Signalsmith Audio Ltd, under the MIT license. MP3 encoding uses LAME (lamejs), licensed under the GNU LGPL, lame.sourceforge.net. Video reading and writing uses Mediabunny by Vanilagy, licensed under the Mozilla Public License 2.0 (source at github.com/Vanilagy/mediabunny). MIDI playback uses SpessaSynth by spessasus, licensed under the Apache License 2.0, with the GeneralUser GS sound bank by S. Christian Collins (schristiancollins.com). Typefaces: Inter, JetBrains Mono and Unbounded, under the SIL Open Font License. Built with Electron.</div>
 </div></section>
 <div id="fmenu" class="ctxmenu"><div data-a="refresh">⟳ Refresh this folder</div><div data-a="kt" id="fm-kt">Detect key and tempo here</div><div data-a="only">Show only this folder</div><div data-a="open">Show in Explorer</div></div>
 <div id="gen" class="modalwrap"><div class="box">

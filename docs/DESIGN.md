@@ -70,6 +70,15 @@ All three fonts are bundled from `src/fonts/` (SIL Open Font License). Never loa
 - **Scrollbars:** 10 px wide and almost invisible (`#1C2330`). They brighten on hover and turn light grey while dragging. No arrows.
 - **Focus:** a 2 px light grey outline, 2 px offset, for keyboard users.
 
+### Keep the stage calm (January 2027)
+
+- **One row per area.** The header is logo, tabs, search, count and View. Things you do once in a while (Add folder, rescan, progress) live in the folder panel.
+- **Tools are closed until you want them.** The four edit boxes are a single row of numbered names. A closed box that is doing something lights its number and says what, for example "Wide · Reverb".
+- **Settings that do nothing are not shown.** Strength, Blur, Amount and delay Time appear once their parent is on, and never while a slider is being held.
+- **Anything can be hidden** from the View menu, and the choice is remembered.
+- **Folder dots** carry the average sound color of what is inside.
+- There is no live line across the top of the window (removed on request, November 2026).
+
 ## 5. Canvases (waves, spectrograms, meters)
 
 - Background `#07090D`, 1 px `--line` border, 10 px radius.

@@ -15,7 +15,9 @@ function maximize(chs, sr, gainDb, ceilingDb, releaseMs = 80) {
   for (let i = 0; i < n; i++) {
     let p = 0;
     for (const ch of chs) {
-      let v = Math.abs(ch[i]); if (v > p) p = v;
+      const v = Math.abs(ch[i]); if (v > p) p = v;
+      // between two quiet samples no peak can reach the ceiling: skip the slow check there
+      if (Math.max(v, i + 1 < n ? Math.abs(ch[i + 1]) : 0, i ? Math.abs(ch[i - 1]) : 0, i + 2 < n ? Math.abs(ch[i + 2]) : 0) * g0 < c * 0.45) continue;
       for (const k of phases) {
         let y = 0;
         for (let j = 0; j < 2 * T; j++) { const q = i - T + 1 + j; if (q >= 0 && q < n) y += ch[q] * k[j]; }
@@ -48,4 +50,5 @@ function maximize(chs, sr, gainDb, ceilingDb, releaseMs = 80) {
   for (const ch of chs) for (let i = 0; i < n; i++) { let v = ch[i] * g0 * gain[i]; if (v > c) v = c; else if (v < -c) v = -c; ch[i] = v; }
   return { reductionDb: most < 1 ? -20 * Math.log10(most) : 0 };
 }
+globalThis.SL_LIMIT = { maximize };   // for the finish worker
 if (typeof module !== 'undefined') module.exports = { maximize };

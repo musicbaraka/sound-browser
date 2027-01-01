@@ -23,7 +23,13 @@ const PLACES = {
 };
 
 // Stereo room response: decaying noise that gets darker over time, early reflections, flutter or a distant echo
+const irKept = new Map();
 function makeIR(ctx, sr, p) {
+  const key = sr + JSON.stringify(p); let b = irKept.get(key);
+  if (!b) { b = buildIR(ctx, sr, p); if (irKept.size > 6) irKept.clear(); irKept.set(key, b); }
+  return b;
+}
+function buildIR(ctx, sr, p) {
   const len = Math.ceil(sr * Math.min(9, p.pre + p.decay * 1.15 + (p.echo || 0) + 0.05));
   const buf = ctx.createBuffer(2, len, sr);
   let seed = 12345;
@@ -147,4 +153,64 @@ async function fxIt(chs, sr, fx) {
   // drop the silent end of the tail
   let end = total; while (end > n && Math.abs(res[0][end - 1]) < 1e-4 && Math.abs(res[1][end - 1]) < 1e-4) end--;
   return end < total ? res.map(c => c.slice(0, end + Math.round(0.02 * sr) > total ? total : end + Math.round(0.02 * sr))) : res;
+}
+
+/* ---------- Stereo width: 0 = mono, 1 = as recorded, 1.5 = wide, 2 = surround ----------
+   Works on middle and sides. The middle is never touched, so a wide sound folded down to mono
+   (a phone, a club, a TV) still gives back exactly the original middle: nothing disappears.
+   Past 1 the sides come up, and a scattered copy of the middle is added to one side and taken away
+   from the other: that is the out-of-phase trick that seems to put sound around you.
+   Lows under 180 Hz stay in the centre, where they belong. Mono sounds get real width too. */
+const WIDTH_U = w => Math.max(0, Math.min(1, w - 1));
+const widthDecor = w => 0.55 * WIDTH_U(w) + 0.6 * WIDTH_U(w) ** 2;
+const scatterIR = new WeakMap();
+function makeScatter(ctx) {                                            // 25 ms of sparse, fading echoes: spreads, does not ring
+  if (scatterIR.has(ctx)) return scatterIR.get(ctx);
+  const sr = ctx.sampleRate, n = Math.ceil(0.025 * sr), b = ctx.createBuffer(1, n, sr), d = b.getChannelData(0);
+  let seed = 4711, e = 0; const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
+  for (let k = 0; k < 30; k++) { const at = Math.min(n - 1, Math.round((0.0012 + 0.0235 * (k + rnd()) / 30) * sr)), v = (rnd() < 0.5 ? -1 : 1) * Math.exp(-k / 16); d[at] += v; }
+  for (const v of d) e += v * v; e = 1 / Math.sqrt(e); for (let i = 0; i < n; i++) d[i] *= e;
+  scatterIR.set(ctx, b); return b;
+}
+function makeWidth(ctx, hold) {
+  const G = v => { const g = ctx.createGain(); g.gain.value = v; return g; };
+  const input = G(1); input.channelCount = 2; input.channelCountMode = 'explicit'; input.channelInterpretation = 'speakers';
+  const split = ctx.createChannelSplitter(2), merge = ctx.createChannelMerger(2), output = G(1);
+  const mid = G(1), side = G(1), lh = G(0.5), rh = G(0.5), ls = G(0.5), rs = G(-0.5);
+  input.connect(split);
+  split.connect(lh, 0); split.connect(rh, 1); lh.connect(mid); rh.connect(mid);
+  split.connect(ls, 0); split.connect(rs, 1); ls.connect(side); rs.connect(side);
+  const hp = () => { const f = ctx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 180; f.Q.value = 0.707; return f; };
+  const sBase = G(1), sMore = G(0), dec = G(0), hs = hp(), hm = hp(), conv = ctx.createConvolver(), sOut = G(1), sNeg = G(-1);
+  conv.normalize = false; conv.buffer = makeScatter(ctx);
+  side.connect(sBase); sBase.connect(sOut); side.connect(hs); hs.connect(sMore); sMore.connect(sOut);
+  mid.connect(hm); hm.connect(conv); conv.connect(dec); dec.connect(sOut);
+  mid.connect(merge, 0, 0); mid.connect(merge, 0, 1); sOut.connect(merge, 0, 0); sOut.connect(sNeg); sNeg.connect(merge, 0, 1);
+  merge.connect(output);
+  const set = w => {
+    const d = widthDecor(w), t = ctx.currentTime, p = (a, v) => hold ? (a.value = v) : a.setTargetAtTime(v, t, 0.03);
+    p(sBase.gain, Math.min(1, w)); p(sMore.gain, WIDTH_U(w)); p(dec.gain, d); p(output.gain, hold === 'raw' ? 1 : 1 / Math.sqrt(1 + d * d));
+  };
+  return { input, output, set };
+}
+async function widthIt(chs, sr, w, twoChannels) {
+  if (w === 1) return chs;
+  const n = chs[0].length;
+  if (w < 1) {
+    if (chs.length < 2) return chs;
+    const [L, R] = chs;
+    for (let i = 0; i < n; i++) { const m = (L[i] + R[i]) / 2, s = (L[i] - R[i]) / 2 * w; L[i] = m + s; R[i] = m - s; }
+    return w === 0 && !twoChannels ? [L] : [L, R];                      // mono is a real one-channel file
+  }
+  const ctx = new OfflineAudioContext(2, n, sr), src = ctx.createBuffer(chs.length, n, sr);
+  chs.forEach((c, i) => src.copyToChannel(c, i));
+  const node = ctx.createBufferSource(); node.buffer = src;
+  const W = makeWidth(ctx, 'raw'); W.set(w); node.connect(W.input); W.output.connect(ctx.destination); node.start();
+  const r = await ctx.startRendering(), res = [r.getChannelData(0), r.getChannelData(1)];
+  // same loudness as before, so wide does not win just by being louder, and never clip
+  let a = 0, b = 0, pk = 0; for (const c of chs) for (let i = 0; i < n; i++) a += c[i] * c[i]; a /= chs.length;
+  for (const c of res) for (let i = 0; i < n; i++) { const v = c[i]; b += v * v; if (v > pk) pk = v; else if (-v > pk) pk = -v; } b /= 2;
+  let k = b > 0 ? Math.min(1, Math.sqrt(a / b)) : 1; if (pk * k > 0.97) k = 0.97 / pk;
+  if (k !== 1) for (const c of res) for (let i = 0; i < n; i++) c[i] *= k;
+  return res;
 }

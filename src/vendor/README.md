@@ -1,1 +1,1 @@
-soundtouch.js is SoundTouch JS (https://github.com/cutterbl/SoundTouchJS), a port of Olli Parviainen's SoundTouch library, licensed under LGPL-2.1. It is included unmodified.
+signalsmith/stretch-core.mjs is the WASM core of Signalsmith Stretch (npm signalsmith-stretch 1.3.2, https://signalsmith-audio.co.uk/code/stretch), by Geraint Luff, MIT License (see signalsmith/LICENSE-signalsmith-stretch.txt). Only the module factory is kept.

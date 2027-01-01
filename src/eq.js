@@ -87,16 +87,6 @@ function applyCoefs(chs, coefs) {
   return chs;
 }
 
-function applyEq(chs, sr, gains) {
-  const coefs = eqCoefs(gains, sr);
-  if (!coefs.length) return chs;
-  for (const x of chs) for (const [b0, b1, b2, a1, a2] of coefs) {
-    let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
-    for (let i = 0; i < x.length; i++) {
-      const v = x[i], y = b0 * v + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
-      x2 = x1; x1 = v; y2 = y1; y1 = y; x[i] = y;
-    }
-  }
-  return chs;
-}
+const applyEq = (chs, sr, gains) => applyCoefs(chs, eqCoefs(gains, sr));
+globalThis.SL_EQ = { applyCoefs };   // for the finish worker
 if (typeof module !== 'undefined') module.exports = { EQ_BANDS, EQ_RANGE, eqCoefs, eqResponseDb, applyEq, PEQ_RANGE, PEQ_DEFAULT, peqCoefs, peqActive, applyCoefs, biquad };
