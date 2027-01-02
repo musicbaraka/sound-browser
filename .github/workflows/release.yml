@@ -78,9 +78,51 @@ jobs:
         if: steps.v.outputs.exists == 'false'
         run: node test/dpapi-check.js
 
-      - name: Build installer
+      - name: Build installer (signed when the Azure signing secrets are set)
         if: steps.v.outputs.exists == 'false'
-        run: npx electron-builder --win --x64 --publish never
+        shell: bash
+        env:
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_SIGN_ENDPOINT: ${{ secrets.AZURE_SIGN_ENDPOINT }}
+          AZURE_SIGN_ACCOUNT: ${{ secrets.AZURE_SIGN_ACCOUNT }}
+          AZURE_SIGN_PROFILE: ${{ secrets.AZURE_SIGN_PROFILE }}
+          AZURE_PUBLISHER_NAME: ${{ secrets.AZURE_PUBLISHER_NAME }}
+        run: |
+          set -eo pipefail
+          # Signing is turned on by adding the seven AZURE_* secrets (see docs/SIGNING.md).
+          # With none of them, the installer is built unsigned, as before.
+          N=0
+          for v in AZURE_TENANT_ID AZURE_CLIENT_ID AZURE_CLIENT_SECRET AZURE_SIGN_ENDPOINT AZURE_SIGN_ACCOUNT AZURE_SIGN_PROFILE AZURE_PUBLISHER_NAME; do
+            [ -n "${!v}" ] && N=$((N+1))
+          done
+          if [ "$N" -eq 7 ]; then
+            echo "Signing the installer with Azure Artifact Signing as: $AZURE_PUBLISHER_NAME"
+            echo "SIGNED=true" >> "$GITHUB_ENV"
+            npx electron-builder --win --x64 --publish never \
+              "-c.win.azureSignOptions.publisherName=$AZURE_PUBLISHER_NAME" \
+              "-c.win.azureSignOptions.endpoint=$AZURE_SIGN_ENDPOINT" \
+              "-c.win.azureSignOptions.codeSigningAccountName=$AZURE_SIGN_ACCOUNT" \
+              "-c.win.azureSignOptions.certificateProfileName=$AZURE_SIGN_PROFILE"
+          elif [ "$N" -eq 0 ]; then
+            echo "::warning::No Azure signing secrets, so this installer is NOT signed and Windows will warn users. See docs/SIGNING.md."
+            npx electron-builder --win --x64 --publish never
+          else
+            echo "::error::Only $N of the 7 AZURE_* signing secrets are set. Add the missing ones (see docs/SIGNING.md). Nothing was published."
+            exit 1
+          fi
+
+      - name: Check the installer signature
+        if: steps.v.outputs.exists == 'false' && env.SIGNED == 'true'
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem dist -Filter *.exe
+          foreach ($f in $files) {
+            $s = Get-AuthenticodeSignature $f.FullName
+            Write-Host "$($f.Name): $($s.Status) by $($s.SignerCertificate.Subject)"
+            if ($s.Status -ne 'Valid') { Write-Error "$($f.Name) is not validly signed. Nothing was published."; exit 1 }
+          }
 
       - name: Check the build points at the public updates repo
         if: steps.v.outputs.exists == 'false'
@@ -124,8 +166,48 @@ jobs:
           cache: npm
       - name: Install
         run: npm ci
-      - name: Build Mac versions
-        run: npx electron-builder --mac --publish never
+      - name: Build Mac versions (signed and notarized when the Apple secrets are set)
+        shell: bash
+        env:
+          CSC_LINK: ${{ secrets.MAC_CERT_P12_BASE64 }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          set -eo pipefail
+          # Signing and notarization are turned on by adding the six Apple secrets (see docs/SIGNING.md).
+          # With none of them, the app keeps its ad-hoc signature, as before.
+          N=0
+          for v in CSC_LINK CSC_KEY_PASSWORD APPLE_TEAM_ID APPLE_API_KEY_P8 APPLE_API_KEY_ID APPLE_API_ISSUER; do
+            [ -n "${!v}" ] && N=$((N+1))
+          done
+          if [ "$N" -eq 6 ]; then
+            KEY="$RUNNER_TEMP/apple-api-key.p8"
+            printf '%s\n' "$APPLE_API_KEY_P8" > "$KEY"
+            export APPLE_API_KEY="$KEY"
+            unset APPLE_API_KEY_P8
+            echo "Signing with the Developer ID of team $APPLE_TEAM_ID and notarizing with Apple."
+            echo "MAC_SIGNED=true" >> "$GITHUB_ENV"
+            npx electron-builder --mac --publish never \
+              "-c.mac.identity=$APPLE_TEAM_ID" -c.mac.hardenedRuntime=true
+            rm -f "$KEY"
+          elif [ "$N" -eq 0 ]; then
+            unset CSC_LINK CSC_KEY_PASSWORD APPLE_TEAM_ID APPLE_API_KEY_P8 APPLE_API_KEY_ID APPLE_API_ISSUER
+            echo "::warning::No Apple signing secrets, so the Mac app keeps its ad-hoc signature and macOS will block it. See docs/SIGNING.md."
+            npx electron-builder --mac --publish never
+          else
+            echo "::error::Only $N of the 6 Apple signing secrets are set. Add the missing ones (see docs/SIGNING.md). Nothing was published."
+            exit 1
+          fi
+      - name: Check Apple accepts the signed app
+        if: env.MAC_SIGNED == 'true'
+        run: |
+          for app in "dist/mac-arm64/Sonalogue.app" "dist/mac/Sonalogue.app"; do
+            spctl --assess --type execute -vv "$app"
+            xcrun stapler validate "$app"
+          done
       - name: Check signature and start the app
         run: |
           codesign --verify --deep --strict "dist/mac-arm64/Sonalogue.app" && echo "arm64 signature valid"
